@@ -1,0 +1,67 @@
+{
+  "_comment": "CESPED benchmark targets used in the paper. Counts and optics are read from the distributed star files; verify against your own download rather than trusting these.",
+  "_source": "https://github.com/rsanchezgarc/cesped",
+  "_citation": "Sanchez-Garcia et al., CESPED: a new benchmark for supervised particle pose estimation in cryo-EM",
+  "targets": {
+    "10166": {
+      "empiar": "EMPIAR-10166",
+      "symmetry": "C1",
+      "n_particles": 238631,
+      "n_half0": 119315,
+      "n_half1": 119316,
+      "box": 284,
+      "apix": 1.5025,
+      "voltage_kv": 300,
+      "cs_mm": 2.7,
+      "chance_deg": 120.0
+    },
+    "10280": {
+      "empiar": "EMPIAR-10280",
+      "symmetry": "C2",
+      "n_particles": 459504,
+      "n_half0": 229752,
+      "n_half1": 229752,
+      "box": 182,
+      "apix": 1.4896,
+      "voltage_kv": 300,
+      "cs_mm": 2.6,
+      "chance_deg": 97.0
+    },
+    "10409": {
+      "empiar": "EMPIAR-10409",
+      "symmetry": "C1",
+      "n_particles": 406001,
+      "n_half0": 203000,
+      "n_half1": 203001,
+      "box": 136,
+      "apix": 1.4718,
+      "voltage_kv": 300,
+      "cs_mm": 2.7,
+      "chance_deg": 120.0
+    },
+    "10648": {
+      "empiar": "EMPIAR-10648",
+      "symmetry": "D2",
+      "n_particles": 234956,
+      "n_half0": 117478,
+      "n_half1": 117478,
+      "box": 222,
+      "apix": 1.4972,
+      "voltage_kv": 200,
+      "cs_mm": 2.7,
+      "chance_deg": 90.0
+    },
+    "11120": {
+      "empiar": "EMPIAR-11120",
+      "symmetry": "C1",
+      "n_particles": 388039,
+      "n_half0": 194019,
+      "n_half1": 194020,
+      "box": 232,
+      "apix": 1.5134,
+      "voltage_kv": 300,
+      "cs_mm": 0.01,
+      "chance_deg": 120.0
+    }
+  }
+}

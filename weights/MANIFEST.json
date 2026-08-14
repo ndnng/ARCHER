@@ -1,0 +1,23 @@
+{
+  "_comment": "Released checkpoints. Not stored in git -- download separately, see README.",
+  "files": {
+    "archer_base_2M.pt": {
+      "sha256": "7303815e1d910bcd5f10cea4933493592635c14d3fad6c5ef155d2cb2f499bc8",
+      "bytes": 83350241,
+      "step": 2000000,
+      "size_preset": "base",
+      "input_mode": "raw_flip",
+      "url": "https://drive.usercontent.google.com/download?id=1emWjqnT9KxumasojmlnQRlLVHZcXApmP&export=download&confirm=t",
+      "drive_id": "1emWjqnT9KxumasojmlnQRlLVHZcXApmP"
+    },
+    "archer_base_diffusion.pt": {
+      "sha256": "f162b4b41ee2e10c774a2902af17943bb9dca5eacd32ffdd205bf1500450f10b",
+      "bytes": 114270351,
+      "step": 1348797,
+      "size_preset": "base",
+      "input_mode": "raw_flip_diff",
+      "url": "https://drive.usercontent.google.com/download?id=1Hk_DprMOAdt3297_Addy_uVUimPPEMZj&export=download&confirm=t",
+      "drive_id": "1Hk_DprMOAdt3297_Addy_uVUimPPEMZj"
+    }
+  }
+}

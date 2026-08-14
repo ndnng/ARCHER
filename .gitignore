@@ -1,0 +1,18 @@
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.DS_Store
+
+# Datasets are never committed -- see docs/DATASETS.md
+data/cesped/
+data/fft_cache_normalized/
+
+# Checkpoints are hosted outside git -- see weights/MANIFEST.json and
+# scripts/download_weights.py. The manifest itself IS tracked.
+weights/*.pt
+!weights/MANIFEST.json
+
+# Local outputs
+runs/
+logs/
+*.out

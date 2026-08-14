@@ -1,0 +1,14 @@
+# PyTorch with CUDA. Install the build matching your driver first:
+#   https://pytorch.org/get-started/locally/
+torch>=2.1
+numpy>=1.24
+scipy>=1.10
+mrcfile>=1.4
+starfile>=0.5
+healpy>=1.16
+pandas>=2.0
+matplotlib>=3.7
+
+# Optional:
+#   cesped   -- to download the benchmark targets (scripts/download_data.py cesped)
+#   cryoPARES -- enables the independent CTF cross-check in `pipeline.py verify`
