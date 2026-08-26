@@ -8,7 +8,7 @@ Pose assignment is normally solved anew for every dataset: iterative refinement 
 scratch, and learned estimators store the molecule in their weights. ARCHER learns the
 operation once, across 3,330 protein structures, by supplying the reference volume as an
 **input** rather than absorbing it into the parameters — so a single set of weights poses
-particles of proteins it has never seen, with no retraining.
+particles of proteins it has not seen, with no retraining.
 
 ---
 
@@ -271,17 +271,6 @@ python scripts/compute_pooled_fsc.py --runs_dir runs --out runs/pooled_fsc.json
 python scripts/cesped_official_eval.py --target 10409 --relion_bin <path> --mask_cache <path>
 ```
 
-Two habits the code enforces, and the reasons they exist:
-
-- **Every number carries anchors on the same scale.** Chance below, and the grid's own
-  discretisation floor above — no model can beat the grid it chooses from. An unanchored
-  angular error is not interpretable.
-- **A null from a global-search baseline is a pipeline bug until proven otherwise.** An early
-  version of `classical_global_search.py` returned chance and appeared to show that real data
-  does not support global pose search. It did not: an uncentred extractor, an inverted CTF
-  sign and a wrongly-signed shift, any one of which nulls the comparison on its own. That is
-  what `pipeline.py verify` exists to catch.
-
 ## Training
 
 The released model's exact configuration, which the defaults do **not** reproduce (they run a
@@ -306,7 +295,7 @@ python -c "import torch; print(torch.load('weights/archer_base_2M.pt', \
     map_location='cpu', weights_only=False)['args'])"
 ```
 
-Needs the D=64 corpus (`docs/DATASETS.md`). The split is by **structure ID, never by
+Needs the D=64 corpus (`docs/DATASETS.md`). The split is by **structure ID, not by
 particle**: a model that has seen any particle of a protein has seen its frame.
 
 Capacity is not the binding constraint — a 69M-parameter model scores 0.701× the 19M one over
