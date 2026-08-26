@@ -7,8 +7,8 @@
       "step": 2000000,
       "size_preset": "base",
       "input_mode": "raw_flip",
-      "url": "https://drive.usercontent.google.com/download?id=1emWjqnT9KxumasojmlnQRlLVHZcXApmP&export=download&confirm=t",
-      "drive_id": "1emWjqnT9KxumasojmlnQRlLVHZcXApmP"
+      "url": "https://drive.usercontent.google.com/download?id=11-wcn1U-BvKj7L22Vxuf1Nu6VKrMDnZ7&export=download&confirm=t",
+      "drive_id": "11-wcn1U-BvKj7L22Vxuf1Nu6VKrMDnZ7"
     },
     "archer_base_diffusion.pt": {
       "sha256": "f162b4b41ee2e10c774a2902af17943bb9dca5eacd32ffdd205bf1500450f10b",
@@ -16,8 +16,29 @@
       "step": 1348797,
       "size_preset": "base",
       "input_mode": "raw_flip_diff",
-      "url": "https://drive.usercontent.google.com/download?id=1Hk_DprMOAdt3297_Addy_uVUimPPEMZj&export=download&confirm=t",
-      "drive_id": "1Hk_DprMOAdt3297_Addy_uVUimPPEMZj"
+      "url": "https://drive.usercontent.google.com/download?id=1JCD5vD8765J9eob-s_43PjSqvAaTEqj4&export=download&confirm=t",
+      "drive_id": "1JCD5vD8765J9eob-s_43PjSqvAaTEqj4"
+    },
+    "archer_base_ctrl_4M.pt": {
+      "sha256": "f8c5b437fb04450df08e730ec2c04cb86329c3c2d5922406d4aa56dca5fa7607",
+      "bytes": 83350387,
+      "step": 4162845,
+      "size_preset": "base",
+      "input_mode": "raw_flip",
+      "url": "https://drive.usercontent.google.com/download?id=1tw-U74CzsVkLnPBzk9qWP_Gc8Ljd3ng_&export=download&confirm=t",
+      "drive_id": "1tw-U74CzsVkLnPBzk9qWP_Gc8Ljd3ng_",
+      "note": "Two-channel arm continued to 4.16M steps. Better than the reported 2M checkpoint on the held-out monitor; NOT the model the paper reports."
+    },
+    "archer_base_diffusion_3M.pt": {
+      "sha256": "e9da1b79d739ec8a9a1b878045940b2e529ffc1e4d5e8b0e3ee163c5dce29d3b",
+      "bytes": 114270673,
+      "step": 3542232,
+      "size_preset": "base",
+      "input_mode": "raw_flip_diff",
+      "url": "https://drive.usercontent.google.com/download?id=1MJpz6lepOTIri8w288dFLkvr5j4prA21&export=download&confirm=t",
+      "drive_id": "1MJpz6lepOTIri8w288dFLkvr5j4prA21",
+      "note": "Three-channel arm continued to 3.54M steps. Requires its denoiser, restored automatically by archer.diffusion_head.restore_denoiser."
     }
-  }
+  },
+  "_folder": "https://drive.google.com/drive/folders/1B8LFFAOSahmVM2OvHBeqbNCqe7Gum4KF"
 }

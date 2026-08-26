@@ -1,16 +1,8 @@
 #!/usr/bin/env python
 """Per-particle angular errors for the learned and classical arms on one CESPED target.
 
-    python scripts/eval_arms_cesped.py --targets 10409 --ckpt weights/archer_base_2M.pt
-
-Both arms score the SAME half-set against the SAME reference, reconstructed from the opposite
-half at deposited poses, so no scored particle contributes to the map it is scored against.
-The arms differ only in where the starting orientation comes from:
-
-  learned    network argmax over the grid, then classical re-score, then the curvature step
-  classical  classical grid argmax, then the curvature step -- no checkpoint consulted
-
-Writes per-particle errors for both arms so the CDFs can be pooled across targets.
+Both arms score the same half against the same reference, built from the opposite half, so no
+scored particle contributes to the map it is scored against. Symmetry-aware.
 """
 from __future__ import annotations
 
@@ -30,10 +22,11 @@ from archer.slicing import centered_backproject            # noqa: E402
 from archer.so3_grid import so3_grid_rotmats                        # noqa: E402
 from archer.model import (RefConditionedPoseNet, INPUT_MODES, make_input,   # noqa: E402
                    render_templates)
+from archer.diffusion_head import restore_denoiser  # noqa: E402
 
 sys.path.insert(0, osp.dirname(osp.abspath(__file__)))
 
-from archer.paths import ROOT, CESPED_ROOT  # noqa: E402
+from archer.paths import ROOT, CESPED_ROOT, DEFAULT_CKPT  # noqa: E402
 
 
 def zscore(x):
@@ -80,7 +73,7 @@ def geo_sym(Rp, Rt, G):
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--ckpt", default=osp.join(ROOT, "weights/archer_base_2M.pt"))
+    ap.add_argument("--ckpt", default=DEFAULT_CKPT)
     ap.add_argument("--cesped_root", default=CESPED_ROOT)
     ap.add_argument("--target", required=True)
     ap.add_argument("--D", type=int, default=64)
@@ -109,6 +102,7 @@ def main():
     imode = targs.get("input_mode", "raw_flip")
     net = RefConditionedPoseNet(size=targs["size"], img_in_ch=INPUT_MODES[imode]).to(dev).eval()
     net.load_state_dict(st["model"])
+    DEN = restore_denoiser(st, dev)
     grid = so3_grid_rotmats(a.hp_order).to(dev)
     pdir = osp.join(a.cesped_root, a.target)
     sym = json.load(open(osp.join(pdir, "info_0.json")))["symmetry"]
@@ -157,7 +151,7 @@ def main():
     Rl = torch.empty(N, 3, 3, device=dev)
     for s in range(0, N, a.pchunk):
         e = slice(s, min(s + a.pchunk, N))
-        u = net.encode_images(make_input(obs[e], ctf[e], imode))
+        u = net.encode_images(make_input(obs[e], ctf[e], imode, denoiser=DEN))
         Rl[e] = grid[net.logits(u, temb).argmax(1)]
     del temb
     torch.cuda.empty_cache()

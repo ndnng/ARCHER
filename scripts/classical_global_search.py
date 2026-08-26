@@ -1,27 +1,8 @@
 #!/usr/bin/env python
-"""Classical whitened matched-filter global pose search on real particles.
+"""Classical matched filter: whitened per-shell correlation over the SO(3) grid.
 
-The classical baseline the learned model is measured against. Existing projection-matching
-implementations cannot serve this role because they are built for +-4 deg local refinement; a
-full 180 deg search with one costs an estimated 1927 GB peak memory.
-
-    python scripts/classical_global_search.py --star particles.star \
-        --particles_dir <dir> --ref_map ref.mrc --out classical.json
-
-Scores every rotation on the same grid the model uses:
-
-    score_ik = Re< W y_i , W ctf_i s_k >  /  || W ctf_i s_k ||
-
-W is 1/sigma_noise(freq), estimated from the particles' own solvent ring. Both the numerator
-and the norm are (N,P)x(P,M) matmuls -- the CTF multiplies the PARTICLE side, so the template
-bank stays shared -- which is what makes an exhaustive search affordable.
-
-A NULL HERE IS A PIPELINE BUG UNTIL PROVEN OTHERWISE. An early version of this script returned
-chance and appeared to show that real data does not support global search. It did not: an
-uncentred extractor, an inverted CTF sign and a wrongly-signed shift, any one of which nulls
-the comparison on its own. Run `pipeline.py verify` before believing a null.
-
-Anchored against shuffled ground truth on the same particles.
+No training, but it must be handed the reference map. A null here is a pipeline bug until
+`pipeline.py verify` says otherwise.
 """
 import argparse, json, os.path as osp, sys
 import numpy as np, torch

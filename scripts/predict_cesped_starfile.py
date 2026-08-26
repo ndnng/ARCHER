@@ -1,28 +1,5 @@
 #!/usr/bin/env python
-"""Run the scorer on a CESPED target and emit RELION starfiles its evaluator accepts.
-
-    python scripts/predict_cesped_starfile.py --target 10409 \
-        --ckpt weights/archer_base_2M.pt --refine --out_dir preds/
-
-Writes two starfiles per arm, one per half-set, with rlnAngleRot/Tilt/Psi replaced and every
-other column preserved. Shifts are kept as-is because this estimator does not solve for
-translations and CESPED is scored with --prediction_type SO3, which supplies them from ground
-truth for every method equally.
-
-Arms: `raw` (grid argmax) and, with --refine, `newton` (curvature-scaled local ascent on the
-frozen score field).
-
-GOLD-STANDARD INDEPENDENCE IS ENFORCED. Half-set 1 particles are posed against a reference
-reconstructed from half-set 2, and vice versa. Posing both halves against one shared reference
-lets information cross between them, and the half2half FSC then measures reproducibility rather
-than resolution -- it can improve while the poses sit at chance. `--shared_reference` exists
-only to demonstrate that inflation and warns when used.
-
-THE ANGLE CONVENTION IS CHECKED, NOT ASSUMED. The pose matrix here is
-`from_euler("ZYZ", [rot, tilt, psi]).as_matrix().T`, so inverting it needs
-`from_matrix(R.T).as_euler("ZYZ")`. A round-trip assertion runs on the ground-truth angles
-before anything is written: a silent convention error would produce a plausible starfile and a
-meaningless benchmark number.
+"""Write CESPED predictions as star files, one per half-set, with poses replaced.
 """
 from __future__ import annotations
 
@@ -43,6 +20,7 @@ from archer.paths import ROOT, CESPED_ROOT  # noqa: E402
 from archer import conventions as CV  # noqa: E402
 from archer.slicing import centered_backproject  # noqa: E402
 from archer.model import INPUT_MODES, RefConditionedPoseNet, make_input, render_templates  # noqa: E402
+from archer.diffusion_head import restore_denoiser  # noqa: E402
 from archer.refine import classical_refine, newton_direction, so3_exp  # noqa: E402
 from archer.so3_grid import geodesic_deg, so3_grid_rotmats  # noqa: E402
 
@@ -126,7 +104,7 @@ def relion_euler_to_rotmats(eul: np.ndarray) -> torch.Tensor:
 
 
 @torch.no_grad()
-def score_and_pose(net, imode, part, ref_ft, grid, device, refine, args):
+def score_and_pose(net, imode, part, ref_ft, grid, device, refine, args, denoiser=None):
     """(R_raw, R_ref, conf). Templates are encoded once and reused across particle chunks."""
     img = torch.fft.ifft2(part["img_ft"].to(device)).real
     ctf = part["ctf"].to(device)
@@ -145,7 +123,7 @@ def score_and_pose(net, imode, part, ref_ft, grid, device, refine, args):
 
     for s in range(0, N, args.pchunk):
         e = slice(s, min(s + args.pchunk, N))
-        u = net.encode_images(make_input(img[e], ctf[e], imode))
+        u = net.encode_images(make_input(img[e], ctf[e], imode, denoiser=denoiser))
         lg = net.logits(u, temb)
         p = torch.softmax(lg, dim=1)
         conf[e] = 1.0 + (p * torch.log(p.clamp_min(1e-12))).sum(1) / logM
@@ -217,6 +195,7 @@ def main():
     imode = targs.get("input_mode", "raw_flip")
     net = RefConditionedPoseNet(size=targs["size"], img_in_ch=INPUT_MODES[imode]).to(device).eval()
     net.load_state_dict(st["model"])
+    DEN = restore_denoiser(st, device)
     print(f"FROZEN scorer {args.ckpt} @ step {st['step']} (size={targs['size']}, {imode})",
           flush=True)
 
@@ -286,7 +265,7 @@ def main():
         part = halves[hid]["score"]
         if args.scorer == "model":
             R_raw, R_ref, conf = score_and_pose(net, imode, part, refs[hid], grid, device,
-                                                args.refine, args)
+                                                args.refine, args, DEN)
         else:
             from archer.scoring import score_against
             y_ft = part["img_ft"].to(device)

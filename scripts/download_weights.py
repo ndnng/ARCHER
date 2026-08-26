@@ -1,15 +1,10 @@
 #!/usr/bin/env python
 """Fetch the released checkpoints, which are hosted outside git.
 
-    python scripts/download_weights.py --list
-    python scripts/download_weights.py                      # the reported model
-    python scripts/download_weights.py --all
-    python scripts/download_weights.py --verify             # check what you already have
+    python scripts/download_weights.py [--list | --all | --only NAME | --verify]
 
-Checkpoints are 83-114 MB and do not belong in a git history, so `weights/MANIFEST.json`
-records the sha256 and size of each and the download is verified against it. A checkpoint
-that fails its checksum is deleted rather than left in place -- a silently truncated
-download produces a model that loads and gives wrong answers, which is worse than no model.
+Each download is checked against the sha256 in weights/MANIFEST.json; a file that fails is
+deleted rather than kept.
 """
 from __future__ import annotations
 
@@ -26,7 +21,9 @@ sys.path.insert(0, osp.dirname(osp.dirname(osp.abspath(__file__))))
 from archer.paths import ROOT  # noqa: E402
 
 MANIFEST = osp.join(ROOT, "weights", "MANIFEST.json")
-DEFAULT = "archer_base_2M.pt"
+# The advertised model: longest-trained two-channel arm. `archer_base_2M.pt` is the
+# checkpoint the paper's numbers were measured with and is still fetchable by name.
+DEFAULT = "archer_base_ctrl_4M.pt"
 PLACEHOLDER = "TODO"
 
 
@@ -47,8 +44,15 @@ def load_manifest() -> dict:
 def cmd_list(files):
     print(f"{'checkpoint':<32}{'size':>10}{'step':>12}  input mode")
     for name, m in files.items():
-        print(f"  {name:<30}{m['bytes'] / 1e6:>8.1f} MB{m['step']:>12,}  {m['input_mode']}")
+        tag = "" if published(m) else "   (not published yet)"
+        print(f"  {name:<30}{m['bytes'] / 1e6:>8.1f} MB{m['step']:>12,}  {m['input_mode']}{tag}")
     print(f"\nDestination: {osp.join(ROOT, 'weights')}")
+
+
+def published(m: dict) -> bool:
+    """A manifest entry with no real URL is announced but not yet downloadable."""
+    url = m.get("url", "")
+    return bool(url) and not url.startswith(PLACEHOLDER)
 
 
 def cmd_verify(files):
@@ -56,8 +60,10 @@ def cmd_verify(files):
     for name, m in files.items():
         dst = osp.join(ROOT, "weights", name)
         if not osp.exists(dst):
-            print(f"  {name}: missing")
-            ok = False
+            # Not having a checkpoint that was never published is not the user's problem,
+            # so it must not turn --verify into a failure.
+            print(f"  {name}: {'missing' if published(m) else 'not published yet (no URL)'}")
+            ok &= not published(m)
             continue
         size = osp.getsize(dst)
         if size != m["bytes"]:
@@ -120,9 +126,12 @@ def main():
         unknown = [n for n in a.only if n not in files]
         if unknown:
             raise SystemExit(f"FATAL: unknown checkpoint(s) {unknown}; known: {sorted(files)}")
-        want = a.only
+        want = a.only          # asked for by name -- a missing URL is worth failing on
     else:
-        want = list(files) if a.all else [DEFAULT]
+        want = [n for n in files if published(files[n])] if a.all else [DEFAULT]
+        skipped = [n for n in files if not published(files[n])] if a.all else []
+        for n in skipped:
+            print(f"  {n}: skipped, not published yet (no URL in the manifest)")
 
     for name in want:
         fetch(name, files[name])

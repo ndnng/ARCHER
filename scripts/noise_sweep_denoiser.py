@@ -1,23 +1,5 @@
 #!/usr/bin/env python
-"""Track pose accuracy as noise rises, for the 2-channel and 3-channel models.
-
-    python scripts/noise_sweep_denoiser.py --target 10409 --betas 0 0.5 1 2 4 --out sweep.json
-
-A denoiser should pay where there is noise to remove, so the informative axis is a sweep
-rather than a single SNR. If the denoising channel buys robustness the gap between the arms
-widens as noise rises; if the arms track each other, it does not.
-
-Added noise is coloured by the particles' own measured shell amplitude, so it degrades every
-shell in proportion. White noise would be an unrealistically easy target for a denoiser
-trained on coloured noise. `beta` is the amplitude of the added noise as a fraction of the
-measured per-shell amplitude; beta = 0 is the native stack.
-
-TWO CONFOUNDS, STATED RATHER THAN HIDDEN:
-  1. The arms are not step-matched -- the 3-channel checkpoint stopped at 1,348,797 steps
-     against 2,000,000 for the 2-channel model, so the denoiser runs with 650k fewer steps.
-     A win for it under that handicap is conservative; a loss is confounded.
-  2. D is fixed at 64 because the denoiser's noise model is built at that box. Running at 128
-     would silently mismatch the shell profile it was trained against.
+"""Sweep noise level for the two- and three-channel arms, to test noise robustness.
 """
 from __future__ import annotations
 import argparse, json, os.path as osp, sys
@@ -33,6 +15,8 @@ from archer.slicing import centered_backproject                     # noqa: E402
 from archer.model import INPUT_MODES, RefConditionedPoseNet, make_input, render_templates  # noqa: E402
 from archer.so3_grid import so3_grid_rotmats, geodesic_deg                   # noqa: E402
 
+# The paper's arm comparison: pinned to the checkpoints it was measured with, not the
+# advertised longer-trained ones.
 ARMS = (("3-channel (denoiser)", "weights/archer_base_diffusion.pt"),
         ("2-channel (reported)", "weights/archer_base_2M.pt"))
 
@@ -43,16 +27,11 @@ def load_arm(ck, dev):
     a = st["args"]; imode = a.get("input_mode", "raw_flip")
     net = RefConditionedPoseNet(size=a["size"], img_in_ch=INPUT_MODES[imode]).to(dev).eval()
     net.load_state_dict(st["model"])
-    dn = None
-    if imode == "raw_flip_diff":
-        from archer.diffusion_head import DiffusionDenoiseHead
-        psd = a["noise_psd"]
-        _D = torch.load(psd, map_location="cpu", weights_only=False)["psd2d_full"].shape[-1]
-        dn = DiffusionDenoiseHead(noise_psd_pt=psd, D=_D, base_ch=a["diff_head_base_ch"],
-                                  wiener=a["diff_head_wiener"]).to(dev).eval()
-        dn.load_state_dict(st["denoiser"])
-        dn.null = False
-    return net, dn, imode, int(st.get("step", -1)), _D if imode == "raw_flip_diff" else None
+    from archer.diffusion_head import restore_denoiser
+    dn = restore_denoiser(st, dev)
+    if dn is not None:
+        dn.null = False          # this sweep drives the channel itself; never the trained ablation
+    return net, dn, imode, int(st.get("step", -1)), (dn.D if dn is not None else None)
 
 
 def shell_amplitude(ft):

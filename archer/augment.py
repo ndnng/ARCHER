@@ -1,22 +1,7 @@
 """Appearance and geometric augmentation, following the cryoPARES recipe.
 
-WHY THIS EXISTS. A model trained purely on synthetic episodes transfers poorly to real
-particles even when shifts, contrast polarity and map handling have all been eliminated
-as causes. What remains is a domain gap, and appearance augmentation is the standard
-lever against it. The operation set and default probabilities follow cryoPARES's
-`Augmenter_config` so the correspondence is auditable.
-
-TWO CLASSES, deliberately separated:
-
-  appearance ops -- noise, blur, erasing, elastic, contrast/scale. These do NOT change the
-      pose, so they need no label bookkeeping and are safe to apply freely. These are the ones
-      that buy domain robustness.
-
-  geometric ops -- in-plane rotation. These DO change the pose, so the Euler labels are
-      rewritten to match, which makes the augmentation pose-EQUIVARIANT rather than
-      pose-invariant. Getting the composition backwards would silently corrupt every
-      label, so `verify_inplane_convention()` checks it numerically against rendered
-      templates rather than trusting a derivation.
+Operation set and default probabilities match cryoPARES so the comparison is not confounded
+by a different augmentation budget.
 """
 from __future__ import annotations
 

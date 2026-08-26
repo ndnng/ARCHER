@@ -1,16 +1,7 @@
-"""HEALPix-based SO(3) grid: the set of candidate rotations the classifier chooses among.
+"""HEALPix-based SO(3) grid: the candidate rotations the classifier chooses among.
 
-The same construction cryoPARES and Image2Sphere use, written out here so the resolution can
-be chosen freely without depending on their config machinery.
-
-For HEALPix order o:  nside = 2^o,  npix = 12*nside^2 on S2,  n_psi = 6*nside in-plane,
-so |grid| = 72 * nside^3. Verified against cryoPARES's own numbers:
-
-    o=1 ->    576      o=2 ->   4,608      o=3 -> 36,864      o=4 -> 294,912
-
-Grid spacing scales as |grid|^(-1/3); cryoPARES's o=4 grid measured a median nearest-neighbour
-spacing of 3.72 deg, which anchors the whole ladder (o=3 ~ 7.4, o=2 ~ 14.9, o=1 ~ 29.8 deg).
-The grid caps achievable accuracy at roughly half its spacing until local refinement runs.
+For order o: nside = 2^o, npix = 12*nside^2 on S2, n_psi = 6*nside in-plane. Spacing is
+measured by `grid_spacing_deg`, never assumed.
 """
 from __future__ import annotations
 

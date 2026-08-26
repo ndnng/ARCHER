@@ -1,16 +1,10 @@
 #!/usr/bin/env python
 """Strip a training checkpoint down to what inference needs.
 
-A training checkpoint carries the Adam moments, which are two extra copies of every
-parameter and typically two thirds of the file. Nothing outside `train.py --resume` reads
-them, so the released weights drop them along with the scheduler and the eval history.
-
     python scripts/export_checkpoint.py runs/my_run/last.pt weights/archer_base.pt
 
-The `args` block is kept, because the loaders reconstruct the architecture from it (box
-size, input mode, model preset). Absolute paths inside it are rewritten to repo-relative
-ones -- a training run records wherever its inputs happened to live, and those paths mean
-nothing on another machine. `--keep_paths` disables that.
+Drops the Adam moments (two thirds of the file) and rewrites absolute paths in `args` to
+repo-relative ones.
 """
 from __future__ import annotations
 

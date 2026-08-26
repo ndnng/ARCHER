@@ -1,22 +1,8 @@
 #!/usr/bin/env python
-"""Measure where the learned scorer beats the analytic matched filter, as a function of scale.
+"""Learned template encoding vs analytic slicing, timed on the same hardware.
 
-    python scripts/benchmark_amortization.py --out amortization.json
-
-THE COST MODEL. Both methods pay a once-per-reference template cost that amortises over
-particles, and a per-particle-per-candidate cost that does not:
-
-    learned    one CNN encode per particle, then a 512-dim dot product per candidate
-    analytic   a P_shell-dimensional COMPLEX correlation per candidate (~2 P_shell mults)
-
-So the learned per-candidate cost is CONSTANT in box size while the analytic one grows with
-it, and the learned method carries a fixed per-particle encoder overhead the analytic one does
-not. That predicts a crossover in both variables -- the learned method wins at many candidates
-and large boxes, loses at few candidates and small boxes. This sweeps both rather than quoting
-a single operating point, which cannot settle a scaling claim in either direction.
-
-Timing only. A speed advantage at equal accuracy is a method contribution; a speed advantage
-at worse accuracy is a much weaker statement, and the two should not be blurred together.
+Templates depend only on the volume, so they are encoded once per episode and shared across
+particles -- that is what makes conditioning affordable.
 """
 from __future__ import annotations
 
@@ -33,6 +19,7 @@ sys.path.insert(0, osp.dirname(osp.dirname(osp.abspath(__file__))))
 from archer.slicing import centered_slice_batch  # noqa: E402
 from archer.episodes import list_structures, load_volume, split_structures  # noqa: E402
 from archer.model import INPUT_MODES, RefConditionedPoseNet, make_input, render_templates  # noqa: E402
+from archer.diffusion_head import restore_denoiser  # noqa: E402
 from archer.so3_grid import so3_grid_rotmats  # noqa: E402
 
 
@@ -67,6 +54,7 @@ def main():
     imode = targs.get("input_mode", "raw_flip")
     model = RefConditionedPoseNet(size=targs["size"], img_in_ch=INPUT_MODES[imode]).to(dev)
     model.load_state_dict(st["model"]); model.eval()
+    DEN = restore_denoiser(st, dev)
     centered = not targs.get("uncentered", False)
 
     _, held = split_structures(list_structures(), targs["n_heldout"], seed=targs["seed"])
@@ -94,10 +82,12 @@ def main():
     @torch.no_grad()
     def encode_images():
         for s in range(0, N, 512):
-            model.encode_images(make_input(obs[s:s + 512], ctf[s:s + 512], imode))
+            model.encode_images(make_input(obs[s:s + 512], ctf[s:s + 512], imode,
+                                           denoiser=DEN))
 
     t_enc = timeit(encode_images)
-    emb = torch.cat([model.encode_images(make_input(obs[s:s + 512], ctf[s:s + 512], imode))
+    emb = torch.cat([model.encode_images(make_input(obs[s:s + 512], ctf[s:s + 512], imode,
+                                                    denoiser=DEN))
                      for s in range(0, N, 512)], 0).detach()
     print(f"learned image encode, once per particle: {t_enc:.4f} s "
           f"({1e6*t_enc/N:.2f} us/particle)  <- the fixed overhead the analytic path avoids\n")

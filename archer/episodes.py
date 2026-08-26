@@ -1,20 +1,7 @@
 """Cross-protein synthetic corpus: clean projections, real CTF parameters, real-PSD noise.
 
-The corpus is clean synthetic signal carrying REAL anisotropic noise, so the model adapts
-to physical noise rather than to a white-noise idealisation it will never meet on real data.
-
-Forward model, applied in physical order:
-
-    observed = IFFT( CTF(defocus_real) * FFT(clean_projection) )  +  noise(PSD_real)
-
-Clean projections are gathered from a cache of D=64 FFT volumes (see `docs/DATASETS.md`, or
-run `scripts/download_data.py corpus`, for how to build it) via
-`archer.slicing.extract_central_slice_batch` -- the exact mathematical inverse of the
-backprojector used everywhere else, so a projection is a gather rather than a render and is
-essentially free.
-
-Splitting is by STRUCTURE ID, never by particle: a model that has seen any particle of a
-protein has seen its frame, so a particle-level split would not measure generalisation.
+Clean synthetic signal carrying real anisotropic noise, so the model adapts to physical noise
+rather than a white-noise idealisation. Episodes are split by structure ID, never by particle.
 """
 from __future__ import annotations
 

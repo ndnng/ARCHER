@@ -1,12 +1,7 @@
 """Where things live, in one place.
 
-None of the datasets ship with the code, so every data location is an environment
-variable with a repo-relative default. Set the variables once and no script needs a flag:
-
-    export ARCHER_CESPED_ROOT=/path/to/cesped        # CESPED benchmark targets
-    export ARCHER_FFT_CACHE=/path/to/fft_cache       # cached D=64 FFT volumes (training)
-
-See `docs/DATASETS.md` for what each one should contain and how to build it.
+Every data location is an environment variable with a repo-relative default:
+ARCHER_CESPED_ROOT, ARCHER_FFT_CACHE. See docs/DATASETS.md.
 """
 from __future__ import annotations
 
@@ -22,8 +17,12 @@ CESPED_ROOT = os.environ.get("ARCHER_CESPED_ROOT", osp.join(ROOT, "data", "cespe
 #: Cached D=64 FFT volumes for cross-protein training.
 FFT_CACHE = os.environ.get("ARCHER_FFT_CACHE", osp.join(ROOT, "data", "fft_cache_normalized"))
 
-#: The released two-channel model reported in the paper.
-DEFAULT_CKPT = osp.join(ROOT, "weights", "archer_base_2M.pt")
+#: The advertised two-channel model: the longest-trained run, and what
+#: `scripts/download_weights.py` fetches by default.
+DEFAULT_CKPT = osp.join(ROOT, "weights", "archer_base_ctrl_4M.pt")
+
+#: The checkpoint the paper's numbers were measured with. Use it to reproduce them.
+PAPER_CKPT = osp.join(ROOT, "weights", "archer_base_2M.pt")
 
 #: Measured noise models, shipped with the code (small).
 NOISE_MODEL_D64 = osp.join(ROOT, "data", "noise_model_D64.pt")
@@ -39,3 +38,14 @@ def require(path: str, what: str) -> str:
             f"or run scripts/download_data.py --help"
         )
     return path
+
+
+def resolve(path: str) -> str:
+    """Make a checkpoint-recorded data path absolute.
+
+    `scripts/export_checkpoint.py` rewrites absolute training paths to repo-relative ones
+    (`data/noise_model_D64.pt`), which Python then resolves against the *current working
+    directory* -- so a released checkpoint loaded from anywhere but the repo root fails with
+    a bare FileNotFoundError. Anchoring to ROOT is what the rewrite meant all along.
+    """
+    return path if osp.isabs(path) else osp.join(ROOT, path)

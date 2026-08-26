@@ -2,16 +2,7 @@
 
     s_theta(y_t, t, ctf) -> eps_pred        y_t, eps_pred: (N,D,D) complex64
 
-Plain conv+ReLU+batchnorm blocks with skip connections and 2x2 down/up-convolutions,
-following the measurement-conditioned design of Tivnan et al. The timestep is encoded by
-an MLP and broadcast to constant-valued channels concatenated with the image channels,
-rather than injected as a global conditioning vector (adaLN/FiLM). That keeps every input
-the network sees spatially structured, and the CTF likewise enters as a (D,D) per-pixel
-map concatenated as an input channel. There is deliberately no compressed side-channel
-vector: a global CTF vector lets the network identify particles by their optics instead
-of their content.
-
-Used only by `archer.diffusion_head`; the reported two-channel model does not need it.
+Measurement-conditioned: the CTF enters as an extra input channel.
 """
 from __future__ import annotations
 

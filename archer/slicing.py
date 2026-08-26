@@ -1,32 +1,8 @@
 """Central-slice extraction and Wiener backprojection, in one shared convention.
 
-Everything in ARCHER that turns a volume into images, or images into a volume, goes
-through this module. The two directions are exact inverses of each other -- same
-uncentred `fftfreq` grid, same `f3d = R^T @ f2d` mapping, same 8-corner trilinear
-weights with `% D` wraparound -- so templates, training projections and
-reconstructions all live in one consistent frame.
-
-Two conventions are worth stating explicitly, because both are easy to get wrong and
-neither announces itself in a synthetic test.
-
-ROTATION SENSE. The central-slice theorem here is
-``F_2D(u, v) = F_3D(R^T [u, v, 0]^T)``. Written as an einsum over a batch, the
-expression that yields ``R^T @ f2d`` is ``einsum("nij,ip->njp", R, f2d)`` applied to
-``R`` directly -- NOT to ``R.transpose(1, 2)``, which computes ``R @ f2d`` instead.
-The two agree only when ``R`` is symmetric (e.g. the identity), so a self-test at
-``R = I`` cannot tell them apart.
-
-ROTATION ORIGIN. The gather above rotates the density about voxel ``(0,0,0)``, but a
-volume holding a centred protein needs rotation about the box CENTRE. `ifftshift` is
-a circular shift by ``D/2`` per axis, which in Fourier space is exactly a
-multiplication by ``(-1)^(kx+ky+kz)``: no interpolation, no approximation. So the
-correction is two sign flips -- checkerboard the volume FT on the way in,
-checkerboard the slice on the way out -- and that is what `centered_slice_batch` and
-`centered_backproject` do. Skipping it costs real accuracy against experimental
-particles (measured on EMPIAR-10409 at ``D=64``: mean correlation to the true
-projection ``+0.20`` uncorrected against ``+0.84`` corrected), yet it is invisible in
-any synthetic experiment, because there the particle and the template pick up the
-same displacement and it cancels.
+Both directions share the uncentred `fftfreq` grid and the `f3d = R^T @ f2d` mapping, so they
+are exact inverses. The einsum applies to `R` directly, not `R.transpose(1,2)`, and rotation
+is about the box CENTRE via `centered_slice_batch` / `centered_backproject`.
 """
 from __future__ import annotations
 

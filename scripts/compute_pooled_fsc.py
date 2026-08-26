@@ -1,16 +1,5 @@
 #!/usr/bin/env python
 """Pool the shell correlation across CESPED targets.
-
-    python scripts/compute_pooled_fsc.py --targets 10166 10280 10409 10648
-
-Separated from plotting because the correlations are the expensive part (full-box FFTs per
-target) and figures are rebuilt far more often than the numbers change.
-
-Targets differ in pixel size and box, so shell index k maps to a different spatial frequency
-in each. Curves are resampled onto a common axis of FRACTION OF EACH TARGET'S OWN NYQUIST
-before averaging; pooling raw k would mix incompatible scales. The reported band is one
-standard deviation ACROSS targets -- spread between specimens, not an uncertainty on any
-single curve.
 """
 from __future__ import annotations
 

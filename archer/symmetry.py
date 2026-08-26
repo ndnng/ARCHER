@@ -1,25 +1,8 @@
 """Per-protein symmetry operators, estimated from the volume itself.
 
-Roughly a quarter of proteins are near-perfectly symmetric: some projection more than 15 deg
-from the true pose is indistinguishable from it (template correlation > 0.999), and the
-measured counts of equivalent poses land exactly on point-group orders.
-
-That breaks the geodesic soft target in a way training cannot fix -- it puts its mass on ONE
-of several equivalent poses and near-zero probability on the others, so the model is punished
-for a correct answer. Measured on held-out proteins: symmetric ones reach 0.1719 at `<15deg`
-against 0.6779 for non-symmetric, and a symmetry-aware METRIC alone recovers only part of that
-(0.4155) -- the residual points at the training target, not at scoring.
-
-WHAT THIS DOES. Estimates the symmetry group G of a volume from its own projections: no
-point-group label, no annotation, nothing to look up. Two projections agreeing to within
-`thresh` correspond to rotations related by an element of G, so the relative rotations between
-near-duplicate pose pairs ARE the group elements, then de-duplicated.
-
-CONVENTION. `centered_slice_batch(vol, R)` extracts the plane R^T @ f, and two poses give the
-same projection when R_j = R_i @ g, so the operator recovered from a duplicate pair (i, j) is
-g = R_i^T @ R_j -- the group acting on the RIGHT of the pose. `verify_ops` checks this on poses
-not used to find the operators, because the wrong side silently yields a symmetry-aware target
-that is just a blurrier wrong target.
+Roughly a quarter of proteins are near-perfectly symmetric, so poses far from the true one
+are indistinguishable from it. Scoring those targets without the point group charges a
+correct answer as a large error.
 """
 from __future__ import annotations
 

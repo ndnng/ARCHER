@@ -1,22 +1,7 @@
 #!/usr/bin/env python
-"""Iterated self-consistent pose refinement with a curvature step at every round.
+"""Alternate reconstruct-from-current-poses and re-score against that reconstruction.
 
-Alternates reconstruction and re-scoring: reconstruct from the current poses, re-score every
-particle against that reconstruction with the classical matched filter, apply a continuous
-curvature (Newton) step, repeat.
-
-    python scripts/iterate_refine_poses.py --target 10409 --ckpt weights/archer_base_2M.pt \
-        --iters 3 --out refined.json
-
-The loop targets the SUCCESS FRACTION rather than the median, which is the pose statistic
-that best tracks retained conformational signal (corr(CCA, <15deg) = +0.765).
-
-THE LOOP IS SELF-CONSISTENT, AND THAT IS ITS RISK. Reconstructing from the current poses and
-then scoring against that reconstruction can converge to a confident wrong answer: a
-gold-standard FSC can improve while the poses sit at chance, because both halves agree with
-each other rather than with the specimen. Accuracy against the DEPOSITED poses is therefore
-printed at every iteration, and the run is only useful while that number is rising. The loop
-cannot supply that diagnostic itself.
+Label-free: the deposited poses are used only for reporting, never as input.
 """
 from __future__ import annotations
 
@@ -104,18 +89,9 @@ def main():
     # raw_flip_diff, whose third channel IS the denoised image; loading only the pose tower would
     # feed the encoder the wrong input entirely rather than fail loudly. The arm's own `null`
     # setting is restored so diffnull reproduces the ablation it was trained under.
-    DEN = None
-    if imode == "raw_flip_diff":
-        from archer.diffusion_head import DiffusionDenoiseHead
-        if st.get("denoiser") is None:
-            raise SystemExit(f"{a.ckpt} uses {imode} but carries no denoiser state")
-        _Dn = torch.load(targs["noise_psd"], map_location="cpu",
-                         weights_only=False)["psd2d_full"].shape[-1]
-        DEN = DiffusionDenoiseHead(noise_psd_pt=targs["noise_psd"], D=_Dn,
-                                   base_ch=targs["diff_head_base_ch"],
-                                   wiener=targs["diff_head_wiener"]).to(dev).eval()
-        DEN.load_state_dict(st["denoiser"])
-        DEN.null = bool(targs.get("diff_head_null", False))
+    from archer.diffusion_head import restore_denoiser
+    DEN = restore_denoiser(st, dev)
+    if DEN is not None:
         print(f"  diffusion denoiser restored (null={DEN.null})", flush=True)
     grid = so3_grid_rotmats(a.hp_order).to(dev)
     pdir = osp.join(a.cesped_root, a.target)

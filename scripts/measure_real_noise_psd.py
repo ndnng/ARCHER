@@ -1,26 +1,5 @@
 #!/usr/bin/env python
-"""Measure the real 2D noise power spectrum of a particle stack, including its anisotropy.
-
-    python scripts/measure_real_noise_psd.py --target 10409 --out data/noise_psd.pt
-
-Training uses clean synthetic projections carrying real noise, so this PSD is what makes the
-synthetic data physical.
-
-Two estimators are computed, because each has a failure mode the other does not:
-
-  full-box  the 2D power spectrum of whole normalised particles. Unwindowed, so the frequency
-            axis is exactly the one training uses -- but the low shells are contaminated by
-            particle signal.
-  corner    power spectra of Hann-windowed patches from the four corners, which are pure
-            solvent. Uncontaminated, but windowing broadens the spectrum and the patch is
-            smaller than the box.
-
-They must agree at mid and high frequency, where noise dominates. Where they diverge is where
-signal contaminates, which locates the shell below which the full-box estimate cannot be
-trusted. That crossover is measured and reported, not assumed -- if the two disagree
-everywhere, the noise model is wrong and the script says so.
-
-Writes a .pt bank for the data generator, plus a report and a figure.
+"""Measure the 2D noise power spectrum from real particle images.
 """
 import argparse
 import json

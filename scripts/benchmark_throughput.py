@@ -1,24 +1,5 @@
 #!/usr/bin/env python
-"""Time amortised learned scoring against exhaustive analytic scoring.
-
-    python scripts/benchmark_throughput.py --out throughput.json
-
-The asymmetry is structural:
-
-  analytic  every particle is correlated against every candidate template in the Fourier
-            domain, per shell: O(N x M x P) complex work with P = D^2. The template bank
-            cannot be compressed, because the scorer needs raw coefficients to normalise
-            within each shell.
-  learned   templates are embedded ONCE per volume into d = 512 real dimensions, each particle
-            is embedded once, and scoring is a single (N x d) x (d x M) real matmul.
-
-Reported per stage -- template preparation (paid once per volume) and per-particle scoring
-(paid N times) -- so the amortisation is visible rather than hidden in a total.
-
-BOTH PATHS MUST RUN ON THE SAME DEVICE. Slicing analytic templates on the CPU while the
-learned path slices on the GPU measures device placement, not method, and inverts the result.
-Timings use CUDA synchronisation and a warm-up pass; without those a GPU benchmark measures
-queueing.
+"""Particles per second at inference, with both arms pinned to the same device.
 """
 from __future__ import annotations
 
@@ -36,6 +17,7 @@ sys.path.insert(0, osp.dirname(osp.dirname(osp.abspath(__file__))))
 from archer.slicing import centered_slice_batch  # noqa: E402
 from archer.episodes import list_structures, load_volume, split_structures  # noqa: E402
 from archer.model import INPUT_MODES, RefConditionedPoseNet, make_input, render_templates  # noqa: E402
+from archer.diffusion_head import restore_denoiser  # noqa: E402
 from archer.so3_grid import so3_grid_rotmats  # noqa: E402
 
 
@@ -73,6 +55,7 @@ def main():
     imode = targs.get("input_mode", "raw_flip")
     model = RefConditionedPoseNet(size=targs["size"], img_in_ch=INPUT_MODES[imode]).to(dev)
     model.load_state_dict(st["model"]); model.eval()
+    DEN = restore_denoiser(st, dev)
     centered = not targs.get("uncentered", False)
 
     _, held = split_structures(list_structures(), targs["n_heldout"], seed=targs["seed"])
@@ -105,7 +88,8 @@ def main():
     @torch.no_grad()
     def learned_score():
         for s in range(0, N, 512):
-            e = model.encode_images(make_input(obs[s:s + 512], ctf[s:s + 512], imode))
+            e = model.encode_images(make_input(obs[s:s + 512], ctf[s:s + 512], imode,
+                                               denoiser=DEN))
             model.logits(e, temb)
 
     t_score_learned = timeit(learned_score)

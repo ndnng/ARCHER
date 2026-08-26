@@ -16,3 +16,9 @@ weights/*.pt
 runs/
 logs/
 *.out
+
+# Benchmark outputs (benchmarks/common/env.sh ARCHER_BENCH_ROOT)
+benchmark_runs/
+
+# selftest map cache
+data/selftest/

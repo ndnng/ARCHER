@@ -1,24 +1,8 @@
 """SO(3) geometry and the curvature-based local refinement step.
 
-The classifier can only ever emit a grid point, so its output is quantised at the grid
-spacing (7.40 deg at hp3, with a 3.61 deg median residual). This module supplies the local
-search that recovers the rest, on a FROZEN checkpoint -- no extra training.
-
-WHAT LOCAL REFINEMENT CAN AND CANNOT DO, stated up front so it is not oversold. The model's
-errors are dominated by choosing the WRONG CELL, not by imprecision inside the right one:
-top-1 cell accuracy 0.393 against a <5 deg grid ceiling of 0.959. Pure within-cell refinement
-therefore sharpens <2 deg and barely moves <5 deg. That is why inference refines the TOP-K
-candidates and rescores rather than only the argmax -- recovering whenever the true pose is
-near any of the k is a cell-SELECTION fix, which is where the headroom actually is.
-
-THE CURVATURE IS FREE. `score_probe` renders the six probes R exp(+-eps e_j) and the centre R,
-so all seven scores needed for a second-order expansion are already paid for:
-
-    g_j = (S+ - S-) / 2 eps             first derivative along body axis j
-    h_j = (S+ + S- - 2 S0) / eps^2      second derivative, NEGATIVE at a score maximum
-
-which gives the per-axis Newton step g_j / |h_j| -- the step size the local landscape implies,
-rather than a fixed guess that overshoots sharp peaks and stalls on flat ones.
+The classifier can only emit a grid point, so its output is quantised at the grid spacing.
+This module supplies the local search that recovers the rest, on a frozen checkpoint with no
+extra training.
 """
 from __future__ import annotations
 

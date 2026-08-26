@@ -1,16 +1,5 @@
 #!/usr/bin/env python
-"""Write MRC maps at each arm's predicted poses, for visual inspection.
-
-    python scripts/dump_recon_mrc.py --target 10409 --outdir runs/mrc_viz
-
-All maps are written at the same box and sampling, with the same backprojector and the same
-particle subset, so any visible difference is the arm and not the pipeline.
-
-The shuffled-pose arm is the one to look at first. A Wiener reconstruction from RANDOM poses
-still produces a compact, protein-looking blob; comparing an arm against its own shuffled
-control is what separates recovered particle information from structure the pipeline painted
-on. An image-enhancement stage that improves the shuffled map is adding reference structure,
-not recovering signal.
+"""Write reconstructions to .mrc for each arm, for the map figures.
 """
 from __future__ import annotations
 
@@ -127,6 +116,8 @@ def main():
         save_mrc(osp.join(a.outdir, "diff_deposited.mrc"), recon(img, Rt, ctf, D), p["apix"])
         summary["diffusion"] = {"n": int(N), "D": D, "apix": float(p["apix"]), "arms": {}}
 
+        # The paper's arm comparison: pinned to the checkpoints it was measured with, not
+        # the advertised longer-trained ones.
         for tag, ck in (("diff", "weights/archer_base_diffusion.pt"),
                         ("ctrl", "weights/archer_base_2M.pt")):
             if not osp.isfile(ck):
@@ -144,19 +135,12 @@ def main():
             # network is handed the wrong input entirely. The arm's own `null` setting is restored
             # too -- for diffnull that shuffles the denoised channel across the batch, which is
             # exactly the ablation it was trained and evaluated under.
-            DEN = None
-            if imode == "raw_flip_diff":
-                from archer.diffusion_head import DiffusionDenoiseHead
-                _Dn = torch.load(t["noise_psd"], map_location="cpu",
-                                 weights_only=False)["psd2d_full"].shape[-1]
-                DEN = DiffusionDenoiseHead(noise_psd_pt=t["noise_psd"], D=_Dn,
-                                           base_ch=t["diff_head_base_ch"],
-                                           wiener=t["diff_head_wiener"]).to(dev).eval()
-                if st.get("denoiser") is None:
-                    print(f"  (skip {tag}: input mode needs a denoiser but the checkpoint has none)")
-                    continue
-                DEN.load_state_dict(st["denoiser"])
-                DEN.null = bool(t.get("diff_head_null", False))
+            from archer.diffusion_head import restore_denoiser
+            DEN = restore_denoiser(st, dev, strict=False)
+            if imode == "raw_flip_diff" and DEN is None:
+                print(f"  (skip {tag}: input mode needs a denoiser but the checkpoint has none)")
+                continue
+            if DEN is not None:
                 print(f"  {tag}: denoiser restored (null={DEN.null})", flush=True)
             embs = []
             for s in range(0, grid.shape[0], a.tchunk):

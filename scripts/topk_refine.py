@@ -1,25 +1,5 @@
 #!/usr/bin/env python
-"""Top-k curvature refinement: how much of the failure tail does search alone recover?
-
-Takes the top-k grid candidates, runs the curvature (Newton) step on EACH independently so
-every candidate reaches its own local optimum, re-scores the refined poses, and keeps the
-winner.
-
-    python scripts/topk_refine.py --ckpt weights/archer_base_2M.pt --k 50 --out topk.json
-
-Refinement is what makes this more than re-ranking: the coarse grid score compares cell
-centres, several of which may sit on the flank of the same basin, whereas after refinement
-each candidate sits at the top of its own basin and the comparison is between basins.
-
-The motivating measurement: for particles the argmax gets wrong, the cell nearest the true
-pose still ranks high (median rank 41 of 36,864; inside the top 50 for 52.75% of failures).
-
-AN ORACLE ARM IS REPORTED AT EVERY k, and it is the point of the experiment. It separates two
-failure modes that call for different fixes: if even perfect selection among the k refined
-candidates stays bad, the tail is not a search problem; if the oracle is good while the
-score-selected result is not, that gap is the headroom available to a learned re-ranker. The
-oracle uses the deposited poses to choose and is therefore not a claimable result -- it is the
-measurement that says whether a selector has anything to win.
+"""Refine the top-k grid candidates per particle instead of the argmax alone.
 """
 from __future__ import annotations
 

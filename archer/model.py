@@ -1,24 +1,8 @@
 """Reference-conditioned discriminative SO(3) classifier.
 
-Three design choices carry the method, and each replaces an approach that was measured
-to fail on cross-protein pose assignment:
-
-  1. DISCRIMINATIVE, not generative. Scoring candidates with fixed analytic functions
-     (correlation, FSC, likelihood) sits at chance across every rule tested. Here the
-     score is a LEARNED inner product between an image embedding and a template
-     embedding, trained end to end.
-
-  2. CONTRASTIVE, not independent. Scoring each candidate in isolation never pushes
-     competitors down. Here all candidates enter one softmax, so the gradient explicitly
-     separates the true pose from every alternative.
-
-  3. REFERENCE-RELATIVE, not absolute. Predicting an absolute rotation for an unseen
-     protein is ill-posed: rotations are only meaningful against a frame, and a new
-     protein has an arbitrary one. Templates rendered from the protein's own volume
-     supply that frame, which is what lets a single model amortize across proteins.
-
-Templates depend only on the volume, so they are rendered and encoded ONCE per episode and
-shared by every particle in it. That is what makes conditioning affordable.
+Templates are rendered from the reference volume and encoded once per episode; particles are
+encoded separately and scored against all of them in one softmax over the grid. The score is
+a learned inner product, not a fixed analytic similarity.
 """
 from __future__ import annotations
 

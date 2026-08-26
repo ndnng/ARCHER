@@ -1,27 +1,8 @@
 #!/usr/bin/env python
 """Reject junk particles using the pose confidence, scored as AUROC.
 
-    python scripts/junk_rejection.py --target 10409 --n 2000 --out junk.json
-
-CONFIDENCE is the normalised negative entropy of the pose posterior,
-`conf = 1 + sum p log p / log M`, which the refinement stage already computes -- so this
-measures the shipped quantity rather than one invented for the test. A particle whose
-posterior is spread over the grid scores near 0.
-
-WHAT COUNTS AS JUNK. Curated benchmark particles contain none, so junk is constructed, and
-the construction is what the test means:
-
-  phase_scramble  randomised Fourier phases at the EXACT measured amplitude spectrum. The
-                  strongest control: identical power in every shell, so only structure
-                  distinguishes it, and a variance threshold cannot pass this test.
-  pure_noise      amplitudes redrawn from the mean shell profile, phases random.
-  shifted         a real particle translated 25-45% of the box off centre -- a bad pick
-                  rather than a bad image, which is the failure mode that populates real
-                  datasets.
-
-The reference is built from one half-set and the scored particles come from the other, so the
-confidence cannot be reading back its own map. Both the 2- and 3-channel models are run
-through an identical protocol.
+Confidence is the normalised negative entropy of the pose posterior -- the quantity the
+refinement stage already computes, not one invented for this test.
 """
 from __future__ import annotations
 import argparse, json, os.path as osp, sys
@@ -107,9 +88,11 @@ def main():
     ap.add_argument("--hp_order", type=int, default=3)
     ap.add_argument("--recon_snr", type=float, default=1.0)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--ckpt", default="weights/archer_base_2M.pt",
+    # The arm comparison the paper reports, so these stay pinned to the paper's pair rather
+    # than following the advertised (longer-trained) default.
+    ap.add_argument("--ckpt", default=osp.join(ROOT, "weights/archer_base_2M.pt"),
                    help="the reported 2-channel model")
-    ap.add_argument("--ckpt_diff", default="weights/archer_base_diffusion.pt",
+    ap.add_argument("--ckpt_diff", default=osp.join(ROOT, "weights/archer_base_diffusion.pt"),
                    help="the 3-channel ablation; pass '' to score only the reported model")
     ap.add_argument("--out", default=osp.join(ROOT, "data/junk_rejection.json"))
     a = ap.parse_args()

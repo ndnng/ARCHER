@@ -1,21 +1,5 @@
 #!/usr/bin/env python
-"""End-to-end inference on a CESPED target: predict poses, iterate, reconstruct.
-
-Runs the full pipeline unchanged on one or more targets and writes the resulting maps.
-
-    python scripts/infer_cesped.py --targets 10409 --ckpt weights/archer_base_2M.pt
-
-The pipeline is model argmax over the SO(3) grid followed by inference-time iteration
-(reconstruct -> re-score -> repeat). Nothing is retrained per target.
-
-Leak-free by construction: the reference is reconstructed from `rlnRandomSubset == 1` at the
-deposited poses, and the model is then run on subset 2, so no particle scored here
-contributed to the map it is scored against.
-
-Four arms are reported on every target: consensus poses (the ceiling these particles can
-reach), model poses at iteration 0, model poses after iteration, and shuffled poses (the
-floor). The floor is not optional -- a Wiener reconstruction from arbitrary poses still
-produces a compact blob that is easy to mistake for a structure.
+"""Pose and reconstruct CESPED targets end to end, one dataset per row of the summary.
 """
 from __future__ import annotations
 
@@ -34,6 +18,7 @@ from archer import conventions as CV  # noqa: E402
 from archer.slicing import centered_backproject  # noqa: E402
 from archer.scoring import score_against  # noqa: E402
 from archer.model import INPUT_MODES, RefConditionedPoseNet, make_input, render_templates  # noqa: E402
+from archer.diffusion_head import restore_denoiser  # noqa: E402
 from archer.so3_grid import geodesic_deg, so3_grid_rotmats  # noqa: E402
 
 
@@ -51,7 +36,7 @@ def save_mrc(vol, path, apix):
 
 
 @torch.no_grad()
-def run_one(name, star, pdir, model, grid, imode, centered, a, dev):
+def run_one(name, star, pdir, model, grid, imode, centered, a, dev, denoiser=None):
     h1 = CV.load_real_particles(star, pdir, a.D, n=a.n_ref, half="1", seed=0, device="cpu")
     h2 = CV.load_real_particles(star, pdir, a.D, n=a.n_particles, half="2", seed=0, device="cpu")
     apix = h2["apix"]
@@ -74,7 +59,8 @@ def run_one(name, star, pdir, model, grid, imode, centered, a, dev):
     preds = []
     for s in range(0, obs.shape[0], 256):
         preds.append(model.logits(model.encode_images(
-            make_input(obs[s:s + 256], ctf[s:s + 256], imode)), temb).argmax(1))
+            make_input(obs[s:s + 256], ctf[s:s + 256], imode,
+                       denoiser=denoiser)), temb).argmax(1))
     k = torch.cat(preds)
     del temb, embs
     torch.cuda.empty_cache()
@@ -195,6 +181,7 @@ def main():
     imode = targs.get("input_mode", "raw_flip")
     model = RefConditionedPoseNet(size=targs["size"], img_in_ch=INPUT_MODES[imode]).to(dev)
     model.load_state_dict(st["model"]); model.eval()
+    denoiser = restore_denoiser(st, dev)
     centered = not targs.get("uncentered", False)
     print(f"ckpt step {st['step']} | grid {grid.shape[0]} (hp_order {targs['hp_order']}) | "
           f"{len(a.datasets)} datasets, NONE seen in training", flush=True)
@@ -207,7 +194,7 @@ def main():
             print(f"  {name}: no star file, skipping", flush=True); continue
         try:
             r, vols, curves, apix = run_one(name, osp.join(d, stars[0]), d, model, grid,
-                                            imode, centered, a, dev)
+                                            imode, centered, a, dev, denoiser)
         except Exception as e:
             print(f"  {name}: FAILED {type(e).__name__}: {e}", flush=True)
             torch.cuda.empty_cache()

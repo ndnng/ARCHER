@@ -1,32 +1,8 @@
-"""An optional diffusion denoiser that supplies a third input channel to the pose model.
+"""Optional diffusion denoiser supplying a third input channel to the pose model.
 
-The conv encoder is kept intact; the denoiser's OUTPUT IMAGE becomes one more channel
-beside the raw and phase-flipped ones, so the question it asks is "does denoising make
-the image easier to pose", not "do diffusion features encode pose".
-
-The training signal is free, which is what makes this worth doing at all: synthetic
-episodes know the clean projection exactly, so the denoiser gets a dense per-pixel
-target at every step, while the pose head gets only one label per particle.
-
-THE FORWARD PROCESS:
-
-    y_t = H(ctf, t) * y0 + eps,   H = (1-w) + w*ctf,   w = t/(T-1),
-    Var[eps] = (1 - abar_t) * total_var * shell_shape + floor
-
-with a cosine abar schedule. H interpolates from the identity at t=0 to the bare CTF at
-t=T-1, so particles -- generated as CTF*clean + coloured noise -- sit at exactly
-t = T-1, which is where the denoised channel is evaluated.
-
-VARIANCE BOOKKEEPING, derived rather than tuned. The episode normalises the CTF-applied
-clean projection to unit real-space standard deviation and adds unit-variance coloured
-noise divided by sqrt(snr). In that scaled frame the noise has real-space variance
-1/snr, so by Parseval its expected per-frequency power is D^2 * (1/snr) * shell_shape,
-where shell_shape is the measured PSD normalised to mean 1. total_var follows from the
-episode's own per-particle snr, so there is no free parameter here.
-
-See the paper's ablations for what this channel is and is not worth: it improves fine
-precision on held-out synthetic proteins, and on experimental particles it is not
-distinguishable from the two-channel model.
+The denoiser's output IMAGE becomes one more channel beside the raw and phase-flipped ones,
+so the question is "does denoising make the image easier to pose". `restore_denoiser` rebuilds
+it from a checkpoint; `null` is the shuffled-channel control.
 """
 from __future__ import annotations
 
@@ -35,6 +11,7 @@ import math
 import torch
 import torch.nn as nn
 
+from archer import paths
 from archer.score_net import PhysicsScoreNet, sinusoidal_embedding
 
 
@@ -149,3 +126,34 @@ class DiffusionDenoiseHead(nn.Module):
         w = 1.0 / (sigma / scale.abs() ** 2).clamp_min(1e-8)
         w = w / w.mean(dim=(-2, -1), keepdim=True).clamp_min(1e-12)
         return ((resid.real ** 2 + resid.imag ** 2) * w).mean()
+
+
+def restore_denoiser(st: dict, device="cpu", strict: bool = True):
+    """Rebuild the denoiser a `raw_flip_diff` checkpoint needs, or return None.
+
+    A three-channel checkpoint is useless without this: its third input channel IS the
+    denoiser, so `make_input(..., mode="raw_flip_diff")` raises unless one is supplied.
+    Every script that loads a checkpoint by `args["input_mode"]` should route through here
+    rather than open-coding the reconstruction.
+
+    Returns None for two-channel checkpoints, so callers can pass the result straight to
+    `make_input(..., denoiser=...)` without branching.
+    """
+    targs = st["args"]
+    if targs.get("input_mode", "raw_flip") != "raw_flip_diff":
+        return None
+    if st.get("denoiser") is None:
+        msg = "checkpoint uses input_mode=raw_flip_diff but carries no denoiser state"
+        if strict:
+            raise SystemExit(f"FATAL: {msg}")
+        return None
+
+    psd = paths.resolve(targs["noise_psd"])
+    paths.require(psd, "noise model recorded by the checkpoint")
+    D = torch.load(psd, map_location="cpu", weights_only=False)["psd2d_full"].shape[-1]
+    den = DiffusionDenoiseHead(noise_psd_pt=psd, D=D,
+                               base_ch=targs["diff_head_base_ch"],
+                               wiener=targs["diff_head_wiener"]).to(device).eval()
+    den.load_state_dict(st["denoiser"])
+    den.null = bool(targs.get("diff_head_null", False))
+    return den

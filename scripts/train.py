@@ -1,22 +1,8 @@
 #!/usr/bin/env python
-"""Train ARCHER on the cross-protein synthetic corpus.
+"""Train ARCHER on the cross-protein corpus.
 
-The question the training run answers is whether a LEARNED, CONTRASTIVE,
-REFERENCE-CONDITIONED scorer beats chance at per-particle pose discrimination on proteins
-it has never seen. Fixed analytic scorers (correlation, FSC, likelihood) sit at
-frac_random_beaten 0.49-0.55 against a chance level of 0.50 on the same data; this changes
-three things -- learned instead of fixed, joint softmax instead of independent scoring,
-reference-conditioned instead of absolute -- and reports the same metric so the numbers
-stay directly comparable.
-
-Every eval number carries two anchors on the same scale: chance (0.5, or ~130 deg) below,
-and the SO(3) grid's own discretisation floor above, since no model can beat the grid it
-chooses from.
-
-    python scripts/train.py --noise_psd data/noise_model_D64.pt --ctf_star <star>
-
-See docs/DATASETS.md for the corpus, and README.md for the configuration that produced the
-released weights.
+Splits are by structure ID, never by particle. See the README for the released model's exact
+configuration; the defaults here are a short smoke run, not that.
 """
 from __future__ import annotations
 

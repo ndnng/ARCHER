@@ -1,20 +1,8 @@
-"""Volume-level normalisation and exact cube-rotation augmentation.
+"""Volume-level normalisation and exact 24-fold cube-rotation augmentation.
 
-1. PER-VOLUME NORMALISATION instead of per-image. Dividing every projection and every
-   template by its own standard deviation throws away real information: measured on 256
-   projections of a single protein, per-view std spans 3.14 to 10.52 (a 3.34x ratio,
-   CV 0.225), and that spread is a genuine pose cue -- a projection down a long axis
-   carries different mass than one down a short axis. One constant per volume preserves
-   it. It also makes SNR view-dependent, which is physically right: real particles in
-   different orientations genuinely have different SNR.
-
-2. ROTCUBE24: the 24 octahedral rotations of a cube (6 faces x 4 in-plane). These are
-   exact voxel-array operations -- permutations and flips, no interpolation and no
-   resampling error -- so they give pose-EQUIVARIANT augmentation with an exact label
-   composition: the same protein seen in 24 different global frames, which is precisely
-   the invariance a reference-conditioned model needs, since pose is only meaningful
-   relative to a frame. `verify_rotcube_composition()` checks the composition
-   numerically before use rather than trusting the derivation.
+Normalisation is per volume, not per image: per-view std varies several-fold and that spread
+is a genuine pose cue. Cube rotations are exact axis permutations, so they add no
+interpolation error.
 """
 from __future__ import annotations
 

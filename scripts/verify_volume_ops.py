@@ -1,5 +1,6 @@
 #!/usr/bin/env python
-"""Verify archer.volume_ops numerically before it is allowed into training."""
+"""Self-test for the exact 24-fold cube rotations in archer.volume_ops.
+"""
 import argparse, sys, os.path as osp, torch, numpy as np
 sys.path.insert(0, osp.dirname(osp.dirname(osp.abspath(__file__))))
 from archer.episodes import list_structures, load_volume

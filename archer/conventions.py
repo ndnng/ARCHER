@@ -1,33 +1,9 @@
 """The single source of truth for ARCHER's geometry, CTF and shift conventions.
 
-Each of the four choices below is measured against an external reference rather than
-assumed, and `python pipeline.py verify` re-checks all of them. They are collected
-here so that there is exactly one place where each is made: a convention error is
-silent in synthetic tests -- for a single pose the particle and the template pick up
-the same distortion and it cancels -- and only shows up against real particles.
-
-1. ROTATION ORIGIN -- about the box CENTRE, via `centered_slice_batch`. A raw
-   central-slice gather rotates about voxel (0,0,0), which displaces every template by
-   a pose-dependent shift when the density is centred. Measured against a scipy
-   ground-truth rotated projection: correlation +0.2013 uncentred versus +0.8387
-   centred, and the in-plane composition identity 0.0693 versus 0.9888. The correction
-   is exact -- see `archer.slicing`.
-
-2. POSE MATRIX -- `from_euler("ZYZ", [rot, tilt, psi]).as_matrix().T`. The transpose
-   matters: RELION-style code computes `R @ f_xyz` while this project computes
-   `R^T @ f_xyz`. A `flip(R, (-2,-1))` is an xyz->zyx rebasing, NOT a transpose.
-   Confirmed by reconstruction: this variant reaches the D=64 Nyquist at 6.3 A while
-   the next-best convention stalls at 9.1 A.
-
-3. SHIFT PHASE -- `exp(-2i*pi*(fx*originX + fy*originY)/apix)`, NEGATIVE exponent.
-   Measured over shells 3-20 against the RELION-convention reference: negated 0.9599,
-   swapped+negated 0.6495, swapped 0.6155, none 0.3987, positive 0.1191. The axis order
-   needs no swap -- `fy, fx = meshgrid(..., "ij")` already pairs fx with rlnOriginXAngst.
-
-4. CTF SIGN -- `episodes.ctf_2d` matches the RELION/cryoPARES `compute_ctf` sign. With
-   the sign flipped the two are exact negatives (correlation -1.000000, phase-flip sign
-   agreement 0.0000), which makes phase-flipping real particles actively destructive
-   while ignoring the CTF appears to work.
+Rotation about the box CENTRE, pose `from_euler("ZYZ",[rot,tilt,psi]).as_matrix().T`, a
+NEGATIVE shift-phase exponent, and the RELION/cryoPARES CTF sign. All four are measured, and
+`python pipeline.py verify` re-checks them -- convention errors are silent in synthetic tests
+and only bite on real particles.
 """
 from __future__ import annotations
 
@@ -85,11 +61,16 @@ def pose_from_star(df, transpose: bool = TRANSPOSE_POSE) -> torch.Tensor:
 
 def load_real_particles(star: str, particles_dir: str, D: int, n: int | None = None,
                         half: str | None = None, seed: int = 0, device="cpu"):
-    """Real CESPED particles, re-centred and Fourier-cropped, with CTF and poses.
+    """Real particles, re-centred and Fourier-cropped, with CTF and (if present) poses.
 
     Returns a dict with img_ft (N,D,D complex, uncentred FFT convention), ctf, R, apix, and the
     selected star rows. `half` restricts to an rlnRandomSubset -- pass the subset that did NOT
     build your reference map to get a leak-free evaluation.
+
+    Angles and origins are OPTIONAL. A star file being posed for the first time has no
+    rlnAngleRot/Tilt/Psi (that is the output, not an input) and often no rlnOriginX/YAngst;
+    `R` comes back None and the shifts are taken as zero. Everything else is unchanged, so
+    inference and evaluation share one loader and therefore one set of conventions.
     """
     import mrcfile, starfile
 
@@ -115,8 +96,12 @@ def load_real_particles(star: str, particles_dir: str, D: int, n: int | None = N
                 raw[i] = torch.from_numpy(np.asarray(m.data[k], dtype=np.float32))
 
     # (3) shifts at NATIVE sampling, negative exponent, then Fourier-crop to D
-    sx = torch.from_numpy(parts["rlnOriginXAngst"].to_numpy(np.float32) / npx)
-    sy = torch.from_numpy(parts["rlnOriginYAngst"].to_numpy(np.float32) / npx)
+    def _origin(col):
+        if col not in parts:
+            return torch.zeros(len(parts))
+        return torch.from_numpy(parts[col].to_numpy(np.float32) / npx)
+
+    sx, sy = _origin("rlnOriginXAngst"), _origin("rlnOriginYAngst")
     f1 = torch.fft.fftfreq(nbox)
     fy, fx = torch.meshgrid(f1, f1, indexing="ij")
     ph = SHIFT_SIGN * 2 * np.pi * (fx[None] * sx[:, None, None] + fy[None] * sy[:, None, None])
@@ -130,7 +115,9 @@ def load_real_particles(star: str, particles_dir: str, D: int, n: int | None = N
     ctf = ctf_2d(D, parts["rlnDefocusU"].to_numpy(np.float32),
                  parts["rlnDefocusV"].to_numpy(np.float32),
                  parts["rlnDefocusAngle"].to_numpy(np.float32), o, device=str(device))
-    return {"img_ft": img_ft, "ctf": ctf, "R": pose_from_star(parts).to(device),
+    has_pose = all(c in parts for c in RELION_ANGLES)
+    return {"img_ft": img_ft, "ctf": ctf,
+            "R": pose_from_star(parts).to(device) if has_pose else None,
             "apix": apix, "D": D, "n": len(parts), "star_rows": parts}
 
 

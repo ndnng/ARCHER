@@ -1,24 +1,8 @@
 #!/usr/bin/env python
-"""Score predicted poses with the CESPED benchmark's own evaluator.
+"""Score predicted poses with CESPED's own evaluator, for numbers comparable to other work.
 
-Wraps `cesped.evaluateEntry.Evaluator` so results are directly comparable with anything
-else published on the benchmark. Emits meanAngularError, wMeanAngularError, shiftsRMSE,
-half2half correlation/resolution, mapVsGT correlation/resolution (masked and unmasked),
-and cor_diff / res_diff against a reconstruction from the deposited poses.
-
-    python scripts/cesped_official_eval.py --target 10409 --poses poses.star --out eval.json
-
-Two flags decide whether the comparison is meaningful:
-
-  --mask_cache      The evaluator re-downloads the mask on every run. Caching it keeps
-                    unattended jobs off the network and guarantees every method is scored
-                    against a byte-identical mask; a different mask changes masked
-                    correlation and makes the methods incomparable.
-
-  --prediction_type Must be the same for every method compared. SO3 supplies ground-truth
-                    shifts, which is correct here because this estimator does not solve for
-                    translations. Scoring one method as SO3xR2 and another as SO3 compares a
-                    harder task against an easier one.
+The mask is cached deliberately: CESPED downloads one unconditionally, which silently changes
+the masked numbers between runs.
 """
 from __future__ import annotations
 

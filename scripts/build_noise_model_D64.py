@@ -1,25 +1,5 @@
 #!/usr/bin/env python
-"""Build the D=64 noise PSD by resampling the native-box corner estimate.
-
-    python scripts/build_noise_model_D64.py --psd data/noise_psd.pt --out data/noise_model_D64.pt
-
-MEASURE NATIVELY, THEN RESAMPLE -- do not measure at D=64 directly. Two problems compound at
-the small box:
-
-  * The full-box estimator's low shells are signal-contaminated. At the native 136 box that
-    contamination sits below ~0.08 cyc/px, a small slice of the axis; after cropping to D=64
-    the retained axis is 47% as long, so the same band occupies roughly its lowest third --
-    including the shell the profile is normalised by.
-  * The corner estimator degrades at D=64 because the patch shrinks to 16 px, where the Hann
-    window dominates.
-
-Both degrading together is what drives the D=64 cross-check ratio to 0.609 instead of near
-1.0; it is an artefact, not a spectral feature. At the native box neither problem applies (the
-corner patch is 34 px of pure solvent). Fourier cropping leaves native coefficients unchanged,
-so D=64 shell k is exactly native frequency k/136 and the native estimate resamples directly.
-
-The model is radially symmetric because the measured angular anisotropy is 0.0117 (median over
-shells), i.e. negligible -- measured, not assumed.
+"""Build the D=64 noise model consumed by episodes and the diffusion head.
 """
 import argparse
 import os

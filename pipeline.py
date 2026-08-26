@@ -1,24 +1,10 @@
 #!/usr/bin/env python
-"""ARCHER -- one entry point for the whole pipeline.
+"""ARCHER command-line entry point.
 
-    python pipeline.py verify   [--star ... --particles_dir ... --ref_map ...]
-    python pipeline.py train    [... every scripts/train.py flag ...]
-    python pipeline.py pose     [... every scripts/assign_poses.py flag ...]
-    python pipeline.py refine   [... every scripts/iterate_refine_poses.py flag ...]
-
-WHY A SINGLE ENTRY POINT. Convention defects are the dominant failure mode in this kind of
-pipeline, and they propagate by duplication: fixing one copy does not fix the others, and a
-half-fixed tree can silently MIX centred and uncentred slicing. Everything here routes through
-`archer/conventions.py`, which makes each choice exactly once.
-
-`verify` is the regression test that protects it. It re-runs the checks that actually caught
-the bugs, each of which CROSSES a boundary rather than comparing our code with itself:
-  * the checkerboard identity against torch's own ifftshift/fftshift (exact);
-  * the in-plane composition identity, which must hold for any correct rotation origin;
-  * our CTF against an independent implementation (cryoPARES, if installed);
-  * real particles reconstructed at their star poses against an external reference map.
-Run it after touching anything geometric. A self-consistent control cannot detect a
-self-consistent bug.
+    python pipeline.py verify      regression-test every geometry/CTF/shift convention
+    python pipeline.py infer       pose your own particles
+    python pipeline.py reference   build a reference map from posed particles
+    python pipeline.py train | pose | refine
 """
 from __future__ import annotations
 
@@ -34,12 +20,30 @@ ROOT = osp.dirname(osp.abspath(__file__))
 
 from archer.paths import CESPED_ROOT  # noqa: E402
 
-DEFAULT_STAR = osp.join(CESPED_ROOT, "10409", "particles_merged.star")
+# CESPED ships each target as particles_{0,1}.{star,mrcs} + info_{0,1}.json (see
+# docs/DATASETS.md); half 0 is the conventional one to verify against. It ships NO
+# reference map, so `--ref_map` has no default that can be assumed to exist -- checks 2-5
+# need one and say so rather than dying on a missing path.
+DEFAULT_STAR = osp.join(CESPED_ROOT, "10409", "particles_0.star")
 DEFAULT_PARTS = osp.join(CESPED_ROOT, "10409")
-DEFAULT_REF = osp.join(CESPED_ROOT, "10409", "reconstruction_half1.mrc")
+DEFAULT_REF = None
 
 
 # ------------------------------------------------------------------------------- verify
+
+def _report(ok: dict) -> int:
+    """Print the check table and return the number of failures."""
+    print("\n" + "=" * 78)
+    print("ARCHER convention verification")
+    print("=" * 78)
+    bad = 0
+    for k, (passed, detail) in ok.items():
+        tag = "SKIP" if passed is None else ("PASS" if passed else "FAIL")
+        bad += (passed is False)
+        print(f"  [{tag}] {k}\n         {detail}")
+    print("=" * 78)
+    return bad
+
 
 def cmd_verify(a):
     from archer.conventions import (centered_slice_batch, checkerboard2, checkerboard3, fsc,
@@ -63,6 +67,17 @@ def cmd_verify(a):
     ok["checkerboard == fftshift (exact)"] = (max(err3, err2) < 1e-4,
                                               f"max abs diff {max(err3, err2):.2e}")
 
+    # Checks 2-5 all need a reference map. Without one, report check 1 and say plainly what
+    # is missing -- silently skipping the checks that actually cross the synthetic/real
+    # boundary would defeat the point of running verify at all.
+    if not a.ref_map or not osp.isfile(a.ref_map):
+        _report(ok)
+        print("\nNO REFERENCE MAP -- checks 2-5 (the ones that catch convention errors) did "
+              "not run.\n  Pass --ref_map <map.mrc>: any reconstruction of the target, e.g. a "
+              "deposited EMDB map\n  or a half-map you built yourself. CESPED does not ship one."
+              "\n  --star/--particles_dir default to the CESPED layout for 10409.")
+        return 2
+
     # 2. in-plane composition identity -- 0.0693 under the old convention, 0.9888 under the new
     from archer.augment import compose_inplane, rotate_images
     vol_ft, apix = load_map(a.ref_map, D)
@@ -82,9 +97,14 @@ def cmd_verify(a):
                    compose_inplane(R, torch.full((n,), sg * psi), side), D)).real)
                    for side in ("left", "right") for sg in (1.0, -1.0))
         res[nm] = best
+    # The discriminating quantity is the SEPARATION, not the absolute correlation: `load_map`
+    # Fourier-crops to D, so a small native box keeps more high frequency and loses more of it
+    # to in-plane interpolation. Measured across maps, centred lands 0.94-0.99 and uncentred
+    # 0.01-0.30; under the wrong convention the two swap, which this still catches.
     ok["in-plane identity holds when centred"] = (
-        res["centred"] > 0.95 and res["uncentred"] < 0.5,
-        f"centred {res['centred']:+.4f} vs uncentred {res['uncentred']:+.4f}")
+        res["centred"] > 0.90 and res["centred"] > 3.0 * res["uncentred"],
+        f"centred {res['centred']:+.4f} vs uncentred {res['uncentred']:+.4f} "
+        f"({res['centred'] / max(res['uncentred'], 1e-6):.0f}x separation)")
 
     # 3. our CTF against cryoPARES' independent implementation
     try:
@@ -131,6 +151,10 @@ def cmd_verify(a):
         f"uncentred true {rt['uncentred'][0]:.4f} vs shuffled {rt['uncentred'][1]:.4f}")
 
     # 5. THE END-TO-END CHECK: real particles at star poses must reconstruct near the box limit
+    if not (a.star and osp.isfile(a.star)):
+        ok["real particles reconstruct at star poses"] = (
+            None, "skipped: no --star given. This is the check that crosses the "
+                  "synthetic/real boundary; the others cannot replace it.")
     if a.star and osp.isfile(a.star):
         p = load_real_particles(a.star, a.particles_dir, a.D, n=a.n, half=a.half, device=dev)
         ref_ft, eff = load_map(a.ref_map, a.D, device=dev)
@@ -153,15 +177,7 @@ def cmd_verify(a):
     ok["comparison paths share a device"] = (
         len(set(devs.values())) == 1, f"{devs}")
 
-    print("\n" + "=" * 78)
-    print("ARCHER convention verification")
-    print("=" * 78)
-    bad = 0
-    for k, (passed, detail) in ok.items():
-        tag = "SKIP" if passed is None else ("PASS" if passed else "FAIL")
-        bad += (passed is False)
-        print(f"  [{tag}] {k}\n         {detail}")
-    print("=" * 78)
+    bad = _report(ok)
     print("VERIFY_OK" if bad == 0 else f"VERIFY_FAILED ({bad} check(s))")
     return 1 if bad else 0
 
@@ -201,6 +217,10 @@ def main():
     v.add_argument("--n", type=int, default=5000)
     v.add_argument("--half", default=None)
 
+    sub.add_parser("infer", add_help=False,
+                   help="pose your own particles (scripts/infer.py flags)")
+    sub.add_parser("reference", add_help=False,
+                   help="build a reference map from posed particles")
     sub.add_parser("train", add_help=False, help="train (all scripts/train.py flags)")
     sub.add_parser("pose", add_help=False, help="assign poses (scripts/assign_poses.py flags)")
     sub.add_parser("refine", add_help=False, help="iterative pose/reconstruct loop")
@@ -208,7 +228,9 @@ def main():
     known, rest = ap.parse_known_args()
     if known.cmd == "verify":
         return cmd_verify(known)
-    return {"train": lambda: _delegate("train.py", rest),
+    return {"infer": lambda: _delegate("infer.py", rest),
+            "reference": lambda: _delegate("make_reference.py", rest),
+            "train": lambda: _delegate("train.py", rest),
             "pose": lambda: _delegate("assign_poses.py", rest),
             "refine": lambda: _delegate("iterate_refine_poses.py", rest)}[known.cmd]()
 

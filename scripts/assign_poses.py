@@ -1,24 +1,8 @@
 #!/usr/bin/env python
-"""Assign poses to real particles with a trained model, and score them.
+"""Assign poses to real particles and score them against the star file's angles.
 
-Scores every particle against the SO(3) grid conditioned on a reference map, then reports
-the geodesic error against the star file's consensus angles.
-
-    python scripts/assign_poses.py --ckpt weights/archer_base_2M.pt \
-        --star particles.star --particles_dir <dir> --ref_map ref.mrc --out poses.json
-
-Inputs: a reference volume (any reconstruction -- it supplies the coordinate frame),
-particles with consensus poses, and a box whose sampling lands in the training range of
-2-10 A/px (Fourier-cropping 136 -> 64 at 1.5 A/px gives 3.13 A/px).
-
-Reports two anchors alongside the result, since an angular error alone is not interpretable:
-CHANCE (the same particles against shuffled ground truth) and WRONG-PROTEIN (conditioning on
-a different target's map). A result no better than the wrong-protein arm means the model is
-not reading the images.
-
-The reference may be built from the particles being posed: that is circular for a resolution
-claim but not for a pose claim, since predicted angles are scored against the star file and
-the reference only supplies a frame. Pass a map from an independent half for resolution work.
+Reports CHANCE (shuffled truth) and WRONG-PROTEIN (a different target's map) alongside the
+result -- an angular error without both is not interpretable.
 """
 from __future__ import annotations
 
@@ -34,6 +18,7 @@ sys.path.insert(0, osp.dirname(osp.dirname(osp.abspath(__file__))))
 
 from archer.model import (INPUT_MODES, RefConditionedPoseNet, make_input, render_templates,  # noqa: E402
                    whiten_filter)
+from archer.diffusion_head import restore_denoiser  # noqa: E402
 from archer.so3_grid import geodesic_deg, nearest_grid_index, so3_grid_rotmats  # noqa: E402
 
 RELION_ANGLES = ["rlnAngleRot", "rlnAngleTilt", "rlnAnglePsi"]
@@ -134,6 +119,7 @@ def main():
     grid = so3_grid_rotmats(targs["hp_order"]).to(device)
     model = RefConditionedPoseNet(size=targs["size"], img_in_ch=INPUT_MODES[imode]).to(device)
     model.load_state_dict(st["model"]); model.eval()
+    DEN = restore_denoiser(st, device)
     print(f"ckpt step {st['step']}  grid N={grid.shape[0]}  input_mode={imode}", flush=True)
 
     d = starfile.read(args.star)
@@ -229,7 +215,7 @@ def main():
         with torch.no_grad():
             for s in range(0, take, args.batch):
                 x = make_input(imgs_use[s:s + args.batch].to(device),
-                               ctf[s:s + args.batch].to(device), imode)
+                               ctf[s:s + args.batch].to(device), imode, denoiser=DEN)
                 preds.append(model.logits(model.encode_images(x), tmpl).argmax(dim=1))
         pred = grid[torch.cat(preds)]
         err = geodesic_deg(pred, R_true).cpu()
@@ -264,7 +250,7 @@ def main():
         with torch.no_grad():
             for s_ in range(0, n_syn, args.batch):
                 x = make_input(obs[s_:s_ + args.batch].to(device),
-                               c[s_:s_ + args.batch].to(device), imode)
+                               c[s_:s_ + args.batch].to(device), imode, denoiser=DEN)
                 preds.append(model.logits(model.encode_images(x), tmpl).argmax(dim=1))
         e = geodesic_deg(grid[torch.cat(preds)], Rs.to(device)).cpu()
         results["CONTROL synth from ref_map"] = {

@@ -1,25 +1,10 @@
 #!/usr/bin/env python
-"""Fetch the datasets ARCHER trains and evaluates on. None of them ship with the code.
+"""Fetch the datasets ARCHER trains and evaluates on.
 
-    python scripts/download_data.py --list
-    python scripts/download_data.py cesped --targets 10409
-    python scripts/download_data.py corpus --out data/fft_cache_normalized
+    python scripts/download_data.py [list | cesped --targets 10409 | corpus]
 
-TWO DATASETS, for two different purposes.
-
-  cesped  -- the benchmark. Real particles with RELION consensus poses, five targets, about
-             330 GB in total (10409 alone is 29 GB and is the one most results are quoted on).
-             Downloaded through the `cesped` package, which handles the EMPIAR transfer and
-             the half-set split. Only needed to EVALUATE.
-
-  corpus  -- the training set: ~3,400 EMDB maps, Fourier-cropped to D=64 and cached as FFT
-             volumes, about 7 GB. Built locally from EMDB rather than downloaded as a blob,
-             because the licence terms differ per entry and the cropping is cheap. Only
-             needed to TRAIN; the released weights already exist.
-
-WHY THE CORPUS IS BUILT AND NOT SHIPPED. A cached FFT volume is a lossy, box-specific
-derivative of a public EMDB map. Rebuilding it from the source entries keeps the provenance
-intact and lets you change the box size, which is the parameter most worth changing.
+`cesped` is the benchmark (evaluation only); `corpus` is the D=64 EMDB training set, rebuilt
+locally from source entries rather than shipped.
 """
 from __future__ import annotations
 
@@ -77,18 +62,13 @@ def cmd_cesped(a):
 
 
 def cmd_corpus(a):
-    """Build the D=64 FFT volume cache from EMDB half-maps."""
-    raise SystemExit(
-        "The corpus builder is not a download -- it Fourier-crops EMDB half-maps to D=64.\n"
-        "\n"
-        "  1. Obtain the EMDB entries you want to train on (any subset; the released weights\n"
-        "     used 3,430 entries, split 3,330 train / 100 held-out by STRUCTURE ID).\n"
-        f"  2. Cache each as an FFT volume under {a.out}, named\n"
-        "     EMD-<id>_fftvol_D64_<mapname>.pt with a matching .done marker, holding a dict\n"
-        "     with keys 'vol_ft' (D,D,D complex64, uncentred FFT) and 'vox_size' (float).\n"
-        "  3. Point $ARCHER_FFT_CACHE at it and run scripts/verify_volume_ops.py.\n"
-        "\n"
-        "archer.episodes.load_volume defines the contract; see docs/DATASETS.md.")
+    """Build the D=64 FFT volume cache from the EMDB ids in a metatable CSV."""
+    import subprocess
+    script = osp.join(ROOT, "scripts", "prepare_corpus.py")
+    csv = a.data_list or osp.join(ROOT, "data", "archer_train.csv")
+    cmd = [sys.executable, script, "--data-list-path", csv, "--save-dir", a.out]
+    print("  " + " ".join(cmd), flush=True)
+    return subprocess.call(cmd)
 
 
 def cmd_verify(a):
@@ -133,6 +113,8 @@ def main():
 
     p = sub.add_parser("corpus", help="build the D=64 training corpus from EMDB")
     p.add_argument("--out", default=FFT_CACHE)
+    p.add_argument("--data-list", default=None,
+                   help="metatable CSV with an id column (default: data/archer_train.csv)")
 
     a = ap.parse_args()
     return {"list": cmd_list, "verify": cmd_verify,

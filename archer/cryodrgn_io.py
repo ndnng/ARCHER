@@ -1,19 +1,7 @@
 """Load cryoDRGN-format particles (.mrcs + poses.pkl + ctf.pkl) into ARCHER's conventions.
 
-Reads the cryoDRGN triple directly and returns the SAME dict as
-`conventions.load_real_particles`, so every downstream script works unchanged. Useful for
-datasets staged in cryoDRGN format rather than CESPED's -- EMPIAR-10076, for instance.
-
-THE ROTATION CONVENTION IS VERIFIED, NOT ASSUMED. Passing an Euler triple through this
-module and through cryodrgn's own `parse_pose_star` gives matrices agreeing to 1.9e-08,
-while the transposed hypothesis is off by 1.23. cryoDRGN's stored rotation matrices are
-therefore already R and need no transpose. A transposed pose is silent and invalidates every
-real-data number, so it is worth checking rather than deriving.
-
-THE SHIFT SIGN IS THE ONE THING LEFT UNDETERMINED BY INSPECTION, so `shift_sign` is a parameter and
-`probe_shift_sign` below settles it by measurement: reconstruct with each sign and keep the one
-that produces the sharper map. A wrong shift sign does not crash, it just blurs -- which is exactly
-the kind of silent error worth spending one reconstruction to rule out.
+Returns the same dict as `conventions.load_real_particles`. cryoDRGN's rotations are already
+R and need no transpose; the shift sign is settled by `probe_shift_sign`, not by inspection.
 """
 from __future__ import annotations
 
