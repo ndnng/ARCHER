@@ -91,7 +91,9 @@ def main():
     ap.add_argument("--out", required=True, help="output star file")
     ap.add_argument("--ckpt", default=DEFAULT_CKPT)
     ap.add_argument("--D", type=int, default=64, help="working box after Fourier cropping")
-    ap.add_argument("--n", type=int, default=None, help="pose only the first n particles")
+    ap.add_argument("--n", type=int, default=None,
+                    help="pose only n particles -- a reproducible random subset (seed 0), "
+                         "NOT the first n rows of the star file")
     ap.add_argument("--batch", type=int, default=256)
     ap.add_argument("--refine", action="store_true", help="add the off-grid curvature step")
     ap.add_argument("--iters", type=int, default=0,
@@ -122,17 +124,21 @@ def main():
           f"grid {grid.shape[0]} (hp_order {targs['hp_order']})", flush=True)
 
     p = CV.load_real_particles(a.star, a.particles_dir, a.D, n=a.n, device=dev)
-    ref_ft, apix = CV.load_map(a.ref_map, a.D, device=dev)
+    # Two different samplings: load_map returns the REFERENCE's effective A/px, which only
+    # equals the particles' when the map was built from these particles at this box.
+    ref_ft, ref_apix = CV.load_map(a.ref_map, a.D, device=dev)
+    apix = p["apix"]
     obs = zscore(torch.fft.ifft2(p["img_ft"]).real)
     ctf = p["ctf"]
-    print(f"{p['n']} particles at {apix:.2f} A/px (working box {a.D}, Nyquist {2 * apix:.2f} A)",
-          flush=True)
+    print(f"{p['n']} particles at {apix:.2f} A/px (working box {a.D}, Nyquist {2 * apix:.2f} A), "
+          f"reference at {ref_apix:.2f} A/px", flush=True)
     if not (2.0 <= apix <= 10.0):
         print(f"  WARNING: {apix:.2f} A/px is outside the 2-10 A/px range the model was "
               f"trained on. Change --D so the cropped sampling lands inside it.", flush=True)
 
     R, conf = pose_once(net, imode, denoiser, obs, ctf, ref_ft, grid, dev, a.batch, a.refine)
-    summary = {"n": int(p["n"]), "apix": float(apix), "ckpt": osp.basename(a.ckpt),
+    summary = {"n": int(p["n"]), "apix": float(apix), "ref_apix": float(ref_apix),
+               "ckpt": osp.basename(a.ckpt),
                "step": int(st["step"]), "iters": int(a.iters), "refine": bool(a.refine),
                "mean_confidence": float(conf.mean())}
     print(f"  pass 0 (model argmax{'+refine' if a.refine else ''}): "

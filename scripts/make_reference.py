@@ -29,7 +29,8 @@ def main():
     ap.add_argument("--particles_dir", required=True)
     ap.add_argument("--out", required=True, help="output .mrc")
     ap.add_argument("--D", type=int, default=64, help="box after Fourier cropping")
-    ap.add_argument("--n", type=int, default=20000, help="particles to use")
+    ap.add_argument("--n", type=int, default=20000,
+                    help="particles to use -- a reproducible random subset, not the first n")
     ap.add_argument("--half", default=None, help="restrict to this rlnRandomSubset")
     ap.add_argument("--recon_snr", type=float, default=1.0, help="Wiener constant")
     ap.add_argument("--seed", type=int, default=0)

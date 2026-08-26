@@ -12,6 +12,7 @@
 #   ARCHER_ENV            conda env with torch + this repo's requirements
 #   CRYOPARES_ENV         conda env with cryoPARES installed
 #   CRYOPARES_REPO        cryoPARES checkpoints/cache produced by its own training
+#   CRYOFM_ENV            conda env with cryoFM installed (provides the `cfm` CLI)
 #   CRYOFM_MODEL_DIR      cryoFM pretrained weights
 #   CRYOFASTAR_REPO       CryoFastAR checkout
 #
@@ -25,6 +26,7 @@
 : "${ARCHER_ENV:=archer}"
 : "${CRYOPARES_ENV:=cryopares}"
 : "${CRYOPARES_REPO:=$ARCHER_BENCH_ROOT/cryopares_repro}"
+: "${CRYOFM_ENV:=cryofm}"
 : "${CRYOFM_MODEL_DIR:=$ARCHER_BENCH_ROOT/cryofm/cryofm2-pretrain}"
 : "${CRYOFASTAR_REPO:=$ARCHER_BENCH_ROOT/CryoFastAR}"
 
@@ -63,7 +65,7 @@ activate() {
 # litters the repo with empty directory trees is not a dry run.
 mkdirp() {
   if [ "$DRY_RUN" = "1" ]; then echo "  [dry-run] mkdir -p $*"; return 0; fi
-  mkdirp "$@"
+  mkdir -p "$@"
 }
 
 # need <path> <what> -- fail early and legibly on a missing input

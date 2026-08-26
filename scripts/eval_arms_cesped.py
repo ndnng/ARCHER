@@ -77,7 +77,9 @@ def main():
     ap.add_argument("--cesped_root", default=CESPED_ROOT)
     ap.add_argument("--target", required=True)
     ap.add_argument("--D", type=int, default=64)
-    ap.add_argument("--n_eval", type=int, default=8000)
+    ap.add_argument("--n_eval", type=int, default=8000,
+                    help="particles to score -- a reproducible random subset drawn with "
+                         "--seed, not the first n")
     ap.add_argument("--n_ref", type=int, default=20000)
     ap.add_argument("--hp_order", type=int, default=3)
     ap.add_argument("--recon_snr", type=float, default=1.0)

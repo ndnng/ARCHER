@@ -19,7 +19,7 @@ need "$IN/pred_1.mrc" "half-map 1"
 need "$CRYOFM_MODEL_DIR" "cryoFM pretrained weights"
 mkdirp "$OUT"
 
-activate "$CRYOPARES_ENV"
+activate "$CRYOFM_ENV"
 say "cryoFM denoise: $IN"
 run cfm denoise \
   -i1 "$IN/pred_0.mrc" -i2 "$IN/pred_1.mrc" \

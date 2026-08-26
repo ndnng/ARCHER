@@ -50,9 +50,24 @@ def main():
     np.save(osp.join(a.out, "particle_stack.npy"), imgs)
     np.save(osp.join(a.out, "rotmats.npy"), R)
     np.save(osp.join(a.out, "ctf.npy"), p["ctf"].numpy().astype(np.float32))
+    # Per-particle defocus scalars, in the SAME row order as particle_stack.npy. ctf.npy above
+    # is a rendered 2D map; tools that build their own CTF (cryoDRGN) need the parameters.
+    np.save(osp.join(a.out, "defocus.npy"),
+            p["star_rows"][["rlnDefocusU", "rlnDefocusV", "rlnDefocusAngle"]]
+            .to_numpy(np.float32))
+    # Optics from the star file, not assumed: 10648 is 200 kV and 11120 has Cs 0.01 mm, so a
+    # tool that defaults to 300 kV / 2.7 mm builds the wrong CTF on those targets.
+    import starfile as _sf
+    _d = _sf.read(star)
+    _opt = _d["optics"] if isinstance(_d, dict) else None
+    kv = float(_opt["rlnVoltage"].iloc[0]) if _opt is not None else 300.0
+    cs = float(_opt["rlnSphericalAberration"].iloc[0]) if _opt is not None else 2.7
+    w = float(_opt["rlnAmplitudeContrast"].iloc[0]) if _opt is not None else 0.1
+
     with open(osp.join(a.out, "meta.txt"), "w") as f:
         f.write(f"target {a.target}\nhalf {a.half}\nn {p['n']}\nD {a.D}\n"
-                f"apix {p['apix']:.6f}\nseed {a.seed}\npose_check_max_abs_err {err:.3e}\n")
+                f"apix {p['apix']:.6f}\nseed {a.seed}\npose_check_max_abs_err {err:.3e}\n"
+                f"kv {kv:.4f}\ncs {cs:.4f}\nw {w:.4f}\n")
     print(f"staged {p['n']} particles of {a.target} at {p['apix']:.3f} A/px -> {a.out}")
     print(f"  pose verification against pose_from_star: max abs err {err:.3e}  OK")
     return 0

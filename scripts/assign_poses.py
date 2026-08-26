@@ -76,7 +76,9 @@ def main():
     ap.add_argument("--particles_dir", required=True)
     ap.add_argument("--ref_map", required=True)
     ap.add_argument("--wrong_ref_map", default=None, help="a DIFFERENT target's map (anchor)")
-    ap.add_argument("--n_particles", type=int, default=4000)
+    ap.add_argument("--n_particles", type=int, default=4000,
+                    help="particles to pose -- a reproducible random subset (seed 0), "
+                         "not the first n")
     ap.add_argument("--shift_signs", nargs="*", type=float, default=[1.0, -1.0],
                     help="origin-shift sign convention(s) to try. RELION's is verified "
                          "empirically here, not assumed. Pass nothing to skip re-centring "

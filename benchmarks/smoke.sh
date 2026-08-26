@@ -40,6 +40,17 @@ for f in $(find benchmarks -name "*.sh" ! -name "smoke.sh" | sort); do
 done
 
 echo
+echo "=== 4. helpers under DRY_RUN=0 (level 3 only ever walks the dry-run branch)"
+tmp=$(mktemp -d)
+out=$(DRY_RUN=0 bash -c 'source benchmarks/common/env.sh; mkdirp "$1/a/b"' _ "$tmp" 2>&1) \
+  && [ -d "$tmp/a/b" ] && ok "mkdirp creates directories" || no "mkdirp creates directories" "$out"
+out=$(DRY_RUN=0 bash -c 'source benchmarks/common/env.sh; run true && run echo ran' 2>&1) \
+  && [ "$out" = "ran" ] && ok "run executes its command" || no "run executes its command" "$out"
+out=$(DRY_RUN=0 bash -c 'source benchmarks/common/env.sh; need "$1/nope" thing' _ "$tmp" 2>&1) \
+  && no "need fails on a missing path" "$out" || ok "need fails on a missing path"
+rm -rf "$tmp"
+
+echo
 echo "=== $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ] && echo "SMOKE_OK" || echo "SMOKE_FAILED"
 exit $((FAIL > 0))

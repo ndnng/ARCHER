@@ -24,7 +24,9 @@ OUT=$ARCHER_BENCH_ROOT/cryodrgn/${TGT}_n${N}
 mkdirp "$OUT"
 
 activate "$ARCHER_ENV"
-[ -d "$STAGE" ] || run python benchmarks/cryofastar/01_stage.py --target "$TGT" --out "$STAGE" --n "$N"
+# defocus.npy, not the directory: a stage dir written before per-particle defocus was
+# persisted would otherwise be reused and convert.py would abort.
+[ -f "$STAGE/defocus.npy" ] || run python benchmarks/cryofastar/01_stage.py --target "$TGT" --out "$STAGE" --n "$N"
 need "$STAGE/particle_stack.npy" "staged particles (run cryofastar/01_stage.py)"
 
 say "convert staged arrays to cryoDRGN inputs"
